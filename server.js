@@ -292,6 +292,31 @@ const server=http.createServer(async(req,res)=>{
    return json(res,200,{source:"RentCast",retrievedAt:new Date().toISOString(),count:listings.length,listings:listings.slice(0,20)});
   }catch(e){return json(res,e.name==="TimeoutError"?504:502,{error:e.name==="TimeoutError"?"Property search timed out. Try again.":e.message||"Unable to retrieve property listings."})}
  }
+ if(req.method==="POST"&&url==="/api/properties/estimates"){
+  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+  if(!rateLimit(req))return json(res,429,{error:"Property estimate limit reached. Wait 15 minutes and try again."});
+  try{
+   const body=await readBody(req,8000),address=String(body.address||"").trim();
+   if(!address||address.length>300)return json(res,400,{error:"Enter the complete property address."});
+   if(!process.env.RENTCAST_API_KEY)return json(res,503,{error:"RentCast is not connected. Check the RENTCAST_API_KEY setting."});
+   const params=new URLSearchParams({address,compCount:"5"});
+   const allowedTypes=new Set(["Single Family","Condo","Townhouse","Manufactured","Multi-Family","Apartment","Land"]);
+   const propertyType=String(body.propertyType||"").trim();
+   if(allowedTypes.has(propertyType))params.set("propertyType",propertyType);
+   for(const key of ["bedrooms","bathrooms","squareFootage"]){
+    if(body[key]!==""&&body[key]!=null){const value=Number(body[key]);if(!Number.isFinite(value)||value<0||value>(key==="squareFootage"?1000000:100))return json(res,400,{error:"Check the property details before requesting estimates."});params.set(key,String(value))}
+   }
+   const headers={"Accept":"application/json","X-Api-Key":process.env.RENTCAST_API_KEY};
+   const [rentResponse,valueResponse]=await Promise.all([
+    fetch("https://api.rentcast.io/v1/avm/rent/long-term?"+params.toString(),{headers,signal:AbortSignal.timeout(30000)}),
+    fetch("https://api.rentcast.io/v1/avm/value?"+params.toString(),{headers,signal:AbortSignal.timeout(30000)})
+   ]);
+   const [rentData,valueData]=await Promise.all([rentResponse.json().catch(()=>({})),valueResponse.json().catch(()=>({}))]);
+   if(!rentResponse.ok&&!valueResponse.ok)return json(res,502,{error:rentData.message||valueData.message||"RentCast could not return rent or value estimates for this address."});
+   const compact=(data,kind)=>({[kind]:Number(data[kind])||0,[kind==="rent"?"rentRangeLow":"priceRangeLow"]:Number(data[kind==="rent"?"rentRangeLow":"priceRangeLow"])||0,[kind==="rent"?"rentRangeHigh":"priceRangeHigh"]:Number(data[kind==="rent"?"rentRangeHigh":"priceRangeHigh"])||0,subjectProperty:data.subjectProperty||{},comparables:Array.isArray(data.comparables)?data.comparables.slice(0,5).map(x=>({formattedAddress:x.formattedAddress||"",price:Number(x.price)||0,rent:Number(x.rent)||0,bedrooms:x.bedrooms??null,bathrooms:x.bathrooms??null,squareFootage:x.squareFootage??null,distance:x.distance??null,correlation:x.correlation??null,status:x.status||"",lastSeenDate:x.lastSeenDate||""})):[]});
+   return json(res,200,{source:"RentCast",retrievedAt:new Date().toISOString(),rent:rentResponse.ok?compact(rentData,"rent"):null,value:valueResponse.ok?compact(valueData,"price"):null,notice:propertyType==="Multi-Family"||propertyType==="Apartment"?"RentCast long-term rent estimate is for one unit, not the whole multifamily building. Verify unit mix and multiply only by confirmed rentable units.":""});
+  }catch(e){return json(res,e.name==="TimeoutError"?504:502,{error:e.name==="TimeoutError"?"RentCast estimate request timed out. Try again.":e.message||"Unable to retrieve RentCast estimates."})}
+ }
  if(req.method!=="GET"&&req.method!=="HEAD")return json(res,405,{error:"Method not allowed"});
  const pathname=decodeURIComponent(url),rel=pathname==="/ "||pathname==="/"? "index.html":pathname.replace(/^\/+/, ""),target=path.resolve(ROOT,rel);if(!new Set(["index.html","styles.css","app.js","delete-review.js","agents.js","buyer-matching.js","cash-flipper-intel.js","lead-lists.js","property-intel.js","fee-commission.html","fee-commission.js","anvil-ui.js"]).has(rel))return send(res,404,"Not found","text/plain; charset=utf-8");if(!target.startsWith(ROOT+path.sep)&&target!==ROOT)return send(res,403,"Forbidden","text/plain");fs.readFile(target,(err,data)=>{if(err)return send(res,404,"Not found","text/plain; charset=utf-8");send(res,200,data,MIME[path.extname(target)]||"application/octet-stream")});
 });
