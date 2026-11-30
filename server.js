@@ -130,6 +130,22 @@ async function handleAuth(req,res,url){
    const token=await tx(async c=>{await authMode(c);const count=await c.query("SELECT count(*)::int AS n FROM app_users");if(count.rows[0].n!==0)throw Object.assign(new Error("The first owner account already exists. Public registration is disabled."),{status:409});await c.query("SELECT set_config('app.user_id',$1,true)",[userId]);await c.query("INSERT INTO app_users(id,email,password_hash,display_name) VALUES($1,$2,$3,$4)",[userId,email,stored,name||null]);const t=await issueSession(c,userId);await c.query("SELECT set_config('app.auth_mode','off',true)");return t});
    return json(res,201,{ok:true,user:{email}},{"Set-Cookie":"ofpm_session="+encodeURIComponent(token)+"; "+cookieOptions(req)});
   }
+
+  if(url==="/api/auth/forgot-password"){
+   if(!process.env.RESEND_API_KEY||!workspaceKey())return json(res,503,{error:"Password reset email is not configured yet."});
+   const email=String(body.email||"").trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return json(res,400,{error:"Enter your account email."});
+   const user=await tx(async c=>{await authMode(c);const q=await c.query("SELECT id,email,password_hash FROM app_users WHERE lower(email)=lower($1) AND account_status='active' LIMIT 1",[email]);return q.rows[0]||null});
+   if(user){const payload=Buffer.from(JSON.stringify({id:user.id,exp:Date.now()+30*60*1000,nonce:crypto.randomBytes(16).toString("hex")})).toString("base64url"),sig=crypto.createHmac("sha256",workspaceKey()).update("password-reset:"+payload+":"+user.password_hash).digest("base64url"),link="https://owner-finance-ai-pro-max-plus.onrender.com/#reset="+payload+"."+sig;
+    try{const mail=await fetch("https://api.resend.com/emails",{method:"POST",headers:{"Authorization":"Bearer "+process.env.RESEND_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({from:process.env.RESET_FROM_EMAIL||"onboarding@resend.dev",to:[user.email],subject:"Reset your Owner Finance password",text:"Use this link to reset your password within 30 minutes: "+link+"\n\nIf you did not request this, ignore this email."}),signal:AbortSignal.timeout(15000)});if(!mail.ok)console.error("Password reset mail delivery request failed",mail.status)}catch{console.error("Password reset mail delivery request failed")}}
+   return json(res,200,{ok:true,message:"If an eligible account exists, a reset link will be sent to its email address."});
+  }
+  if(url==="/api/auth/reset-password"){
+   if(!workspaceKey())return json(res,503,{error:"Password reset is not configured."});
+   const token=String(body.token||""),password=String(body.password||"");if(password.length<12||password.length>200)return json(res,400,{error:"Use a password between 12 and 200 characters."});
+   const parts=token.split(".");let data;try{if(parts.length!==2||token.length>1024)throw Error();data=JSON.parse(Buffer.from(parts[0],"base64url").toString());if(!/^[0-9a-f-]{36}$/i.test(data.id)||!Number.isSafeInteger(data.exp)||data.exp<Date.now()||data.exp>Date.now()+30*60*1000||!/^[0-9a-f]{32}$/.test(data.nonce))throw Error()}catch{return json(res,400,{error:"Reset link is invalid or expired."})}
+   const hashed=await passwordHash(password);const ok=await tx(async c=>{await authMode(c);const q=await c.query("SELECT id,password_hash FROM app_users WHERE id=$1 AND account_status='active' FOR UPDATE",[data.id]);if(!q.rowCount)return false;const expected=crypto.createHmac("sha256",workspaceKey()).update("password-reset:"+parts[0]+":"+q.rows[0].password_hash).digest();let supplied;try{supplied=Buffer.from(parts[1],"base64url")}catch{return false}if(supplied.length!==expected.length||!crypto.timingSafeEqual(supplied,expected))return false;await setUser(c,data.id);await c.query("UPDATE app_users SET password_hash=$1,updated_at=now() WHERE id=$2",[hashed,data.id]);await c.query("UPDATE app_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL",[data.id]);return true});
+   if(!ok)return json(res,400,{error:"Reset link is invalid or expired."});return json(res,200,{ok:true,message:"Password updated. Please sign in."},{"Set-Cookie":clearCookie(req)});
+  }
   if(url==="/api/auth/login"){
    const email=String(body.email||"").trim().toLowerCase(),password=String(body.password||"");
    if(!email||!password||password.length>200)return json(res,400,{error:"Enter your email and password."});
