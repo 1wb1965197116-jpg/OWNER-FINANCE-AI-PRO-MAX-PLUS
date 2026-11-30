@@ -131,6 +131,15 @@ async function handleAuth(req,res,url){
    return json(res,201,{ok:true,user:{email}},{"Set-Cookie":"ofpm_session="+encodeURIComponent(token)+"; "+cookieOptions(req)});
   }
 
+  if(url==="/api/auth/signup"){
+   if(!dbReady||!workspaceKey())return dbUnavailable(res);
+   const email=String(body.email||"").trim().toLowerCase(),name=String(body.displayName||"").trim(),password=String(body.password||"");
+   if(email.length>254||name.length>120||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)||password.length<12||password.length>200)return json(res,400,{error:"Enter a valid email and a password between 12 and 200 characters."});
+   const stored=await passwordHash(password),userId=crypto.randomUUID();
+   try{await tx(async c=>{await authMode(c);const existing=await c.query("SELECT EXISTS(SELECT 1 FROM app_users) AS has_user");if(!existing.rows[0].has_user)throw Object.assign(new Error("The first owner must complete owner setup before sign up is available."),{status:409});await c.query("INSERT INTO app_users(id,email,password_hash,display_name) VALUES($1,$2,$3,$4)",[userId,email,stored,name||null])})}catch(e){if(e.code==="23505")return json(res,409,{error:"An account with that email already exists. Please sign in."});throw e}
+   return json(res,201,{ok:true,message:"Account created. Sign in with your email and password. Your browser's existing local records remain on this device."});
+  }
+
   if(url==="/api/auth/forgot-password"){
    if(!process.env.RESEND_API_KEY||!workspaceKey())return json(res,503,{error:"Password reset email is not configured yet."});
    const email=String(body.email||"").trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return json(res,400,{error:"Enter your account email."});
