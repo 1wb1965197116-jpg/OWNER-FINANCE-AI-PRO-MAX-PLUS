@@ -14,9 +14,9 @@ function dealScore(d){const c=d.metrics||calc(d),price=num(d.asking),rent=num(d.
 function calc(d){const price=num(d.asking),arv=num(d.arv),rep=num(d.repairs),down=num(d.down),rate=num(d.rate)/1200,years=num(d.years)||30,loan=Math.max(0,price-down),n=years*12,payment=rate?loan*rate/(1-Math.pow(1+rate,-n)):loan/Math.max(n,1),monthly=payment+num(d.expenses),rent=num(d.rent),cash=down+rep+num(d.closing),equity=arv-price-rep-num(d.closing),cashflow=rent-monthly;return{loan,payment,monthly,cash,equity,cashflow,cap:arv?equity/arv*100:0,dscr:monthly?rent/monthly:0}}
 
 let autoUnderwritingQueue=Promise.resolve();
-function queueAutoUnderwriting(d){
+function queueAutoUnderwriting(d,resume=false){
  if(!d||!d.id)return;
- if(!arguments[1]&&d.autoUnderwriting&&["queued","running","complete"].includes(d.autoUnderwriting.status))return;
+ if(!resume&&d.autoUnderwriting&&["queued","running","complete"].includes(d.autoUnderwriting.status))return;
  d.autoUnderwriting={status:"queued",queuedAt:new Date().toISOString(),message:"Queued for automatic Deal Analyzer, RentCast and AI screening."};
  try{persist()}catch{}
  autoUnderwritingQueue=autoUnderwritingQueue.then(()=>runAutoUnderwriting(d)).catch(err=>{
