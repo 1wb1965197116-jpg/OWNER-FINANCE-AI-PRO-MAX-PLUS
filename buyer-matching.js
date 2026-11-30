@@ -9,7 +9,7 @@
   const units={'Single-family':1,'Two-family':2,'Three-family':3,'Four-family':4,'Five-family':5};
   check('Property type',b.propertyTypes,d.propertyType,(a,c)=>a==='All'||a===c||(units[a]&&units[c]&&units[c]<=units[a]+1)||(a==='Multifamily'&&['Two-family','Three-family','Four-family','Five-family','Six-family or larger','Multifamily'].includes(c)));
   const levels={'Move-in ready':0,'Light rehab':1,'Moderate rehab':2,'Heavy rehab':3};
-  check('Rehab tolerance',b.rehabTolerance,d.condition,(a,c)=>levels[a]!==undefined&&levels[c]!==undefined&&levels[c]<=levels[a]);
+  check('Rehab tolerance',b.rehabTolerance,d.condition,(a,c)=>a==='As-is, any condition'||(levels[a]!==undefined&&levels[c]!==undefined&&levels[c]<=levels[a]));
   check('Financing',b.financeType,d.acceptedFinance,(a,c)=>a==='Any'||c==='Any'||a===c);
   check('Closing speed',Number(b.closingDays),Number(d.closingDays),(a,c)=>a<=c);
   return {why,unknown,conflicts,eligible:conflicts.length===0,complete:conflicts.length===0&&unknown.length===0,score:why.length};

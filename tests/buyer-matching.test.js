@@ -10,3 +10,7 @@ test('four family buyer can receive five family but not six or larger',()=>{cons
 for(const [field,value] of [['address','1 Main St, Boston, MA 02101'],['asking','500000'],['condition','Heavy rehab'],['acceptedFinance','Hard money'],['closingDays','7']])test('exclude conflict '+field,()=>assert.equal(matchBuyer(buyer,{...deal,[field]:value}).eligible,false));
 test('missing details are unconfirmed, not a match',()=>{const m=matchBuyer(buyer,{...deal,propertyType:''});assert.equal(m.eligible,true);assert.equal(m.complete,false);assert.ok(m.unknown.length)});
 test('multifamily includes two three and four',()=>{for(const type of ['Two-family','Three-family','Four-family'])assert.equal(matchBuyer({...buyer,propertyTypes:'Multifamily'},{...deal,propertyType:type}).eligible,true)});
+
+test('as-is buyer is not excluded by any known condition',()=>{for(const condition of ['Move-in ready','Light rehab','Moderate rehab','Heavy rehab'])assert.equal(matchBuyer({...buyer,rehabTolerance:'As-is, any condition'},{...deal,condition}).eligible,true)});
+test('unknown buyer property type remains unknown not all',()=>{const m=matchBuyer({...buyer,propertyTypes:''},deal);assert.equal(m.eligible,true);assert.equal(m.complete,false);assert.ok(m.unknown.includes('Property type not fully recorded'))});
+test('as-is with unknown deal condition does not exclude and is unconfirmed',()=>{const m=matchBuyer({...buyer,rehabTolerance:'As-is, any condition'},{...deal,condition:''});assert.equal(m.eligible,true);assert.ok(m.unknown.includes('Rehab tolerance not fully recorded'))});
