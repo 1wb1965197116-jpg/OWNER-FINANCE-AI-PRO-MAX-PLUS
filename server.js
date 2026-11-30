@@ -223,6 +223,20 @@ const server=http.createServer(async(req,res)=>{
  if(url.startsWith("/api/auth/"))return handleAuth(req,res,url);
  if(url.startsWith("/api/workspace/"))return handleWorkspace(req,res,url);
  if(req.method==="POST"&&url==="/api/ai/analyze"){
+  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+  if(!rateLimit(req))return json(res,429,{error:"AI request limit reached. Wait 15 minutes and try again."});
+  try{
+   const body=await readBody(req,20000),prompt=String(body.prompt||"").trim();
+   if(!prompt||prompt.length>12000)return json(res,400,{error:"Enter a prompt under 12,000 characters."});
+   if(!process.env.OPENAI_API_KEY)return json(res,503,{error:"AI is not connected yet. Add OPENAI_API_KEY in your hosting provider's environment settings."});
+   const system="You are an analytical real-estate acquisition assistant for a U.S. investor. Analyze only facts provided. Never invent property facts, comparable sales, rents, legal rules, title status, tax status, lender approval, or market data. Identify assumptions and missing diligence. Distinguish estimates from verified facts. Do not provide legal, tax, lending, or investment advice as a licensed professional. Never execute offers, sign contracts, move money, contact sellers, or represent that an action was completed. The user must approve all offers, contracts, and money movement. For creative finance, flag due-on-sale, existing-loan consent, insurance, title, servicing, disclosure, and state-law review.";
+   const response=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{"Authorization":"Bearer "+process.env.OPENAI_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({model:process.env.OPENAI_MODEL||"gpt-4.1-mini",instructions:system,input:prompt,max_output_tokens:1800}),signal:AbortSignal.timeout(45000)});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok)return json(res,502,{error:data.error?.message||"AI provider request failed."});
+   const answer=(data.output||[]).flatMap(x=>x.content||[]).filter(x=>x.type==="output_text").map(x=>x.text).join("\n").trim();
+   return json(res,200,{answer:answer||"No text response returned."});
+  }catch(e){return json(res,e.name==="TimeoutError"?504:400,{error:e.name==="TimeoutError"?"AI request timed out. Try a shorter question.":e.message||"Unable to process request."})}
+ }
   try{const body=await readBody(req),prompt=String(body.prompt||"").trim();if(!prompt||prompt.length>12000)return json(res,400,{error:"Enter a prompt under 12,000 characters."});if(!process.env.OPENAI_API_KEY)return json(res,503,{error:"AI is not connected yet. Add OPENAI_API_KEY in your hosting provider's environment settings."});const system="You are an analytical real-estate acquisition assistant for a U.S. investor. Analyze only facts provided. Never invent property facts, comparable sales, rents, legal rules, title status, tax status, lender approval, or market data. Identify assumptions and missing diligence. Distinguish estimates from verified facts. Do not provide legal, tax, lending, or investment advice as a licensed professional. Never execute offers, sign contracts, move money, contact sellers, or represent that an action was completed. The user must approve all offers, contracts, and money movement. For creative finance, flag due-on-sale, existing-loan consent, insurance, title, servicing, disclosure, and state-law review.";const response=await fetch("https://api.openai.com/v1/responses",{method:"POST",headers:{"Authorization":"Bearer "+process.env.OPENAI_API_KEY,"Content-Type":"application/json"},body:JSON.stringify({model:process.env.OPENAI_MODEL||"gpt-4.1-mini",instructions:system,input:prompt})});const data=await response.json();if(!response.ok)return json(res,502,{error:data.error?.message||"AI provider request failed."});const answer=(data.output||[]).flatMap(x=>x.content||[]).filter(x=>x.type==="output_text").map(x=>x.text).join("\n").trim();return json(res,200,{answer:answer||"No text response returned."})}catch(e){return json(res,400,{error:e.message||"Unable to process request."})}
  }
 
@@ -261,6 +275,27 @@ const server=http.createServer(async(req,res)=>{
   }catch(e){return json(res,502,{error:e.name==="TimeoutError"?"Page scraping timed out. Try again.":e.message||"Page scraping failed."})}
  }
  if(req.method==="POST"&&url==="/api/properties/search"){
+  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+  if(!rateLimit(req))return json(res,429,{error:"Property search limit reached. Wait 15 minutes and try again."});
+  try{
+   const body=await readBody(req,12000);
+   if(!process.env.RENTCAST_API_KEY)return json(res,503,{error:"Live property search is not connected yet. Add RENTCAST_API_KEY in Render Environment."});
+   const location=String(body.location||"").trim(),params=new URLSearchParams();
+   if(/^\d{5}$/.test(location))params.set("zipCode",location);
+   else if(/^[A-Za-z]{2}$/.test(location))params.set("state",location.toUpperCase());
+   else if(location.includes(",")){const parts=location.split(",").map(x=>x.trim()).filter(Boolean);if(parts.length<2||parts[1].length!==2)return json(res,400,{error:"Enter City, ST or a two-letter state abbreviation."});params.set("city",parts[0]);params.set("state",parts[1].toUpperCase())}
+   else return json(res,400,{error:"Enter a ZIP code, state abbreviation or City, ST."});
+   const min=body.minPrice===""||body.minPrice==null?0:Number(body.minPrice),max=body.maxPrice===""||body.maxPrice==null?0:Number(body.maxPrice);
+   if(!Number.isFinite(min)||!Number.isFinite(max)||min<0||max<0||(min&&max&&min>max))return json(res,400,{error:"Check the price range."});
+   if(min||max)params.set("price",(min?String(min):"*")+":"+(max?String(max):"*"));
+   params.set("status","Active");params.set("limit","20");
+   const upstream=await fetch("https://api.rentcast.io/v1/listings/sale?"+params.toString(),{headers:{"Accept":"application/json","X-Api-Key":process.env.RENTCAST_API_KEY},signal:AbortSignal.timeout(30000)});
+   const data=await upstream.json().catch(()=>({}));
+   if(!upstream.ok)return json(res,502,{error:data.message||data.error||"Property data provider request failed."});
+   const listings=Array.isArray(data)?data:[];
+   return json(res,200,{source:"RentCast",retrievedAt:new Date().toISOString(),count:listings.length,listings:listings.slice(0,20)});
+  }catch(e){return json(res,e.name==="TimeoutError"?504:502,{error:e.name==="TimeoutError"?"Property search timed out. Try again.":e.message||"Unable to retrieve property listings."})}
+ }
   try{const body=await readBody(req);if(!process.env.RENTCAST_API_KEY)return json(res,503,{error:"Live property search is not connected yet. Add RENTCAST_API_KEY in Render Environment."});const location=String(body.location||"").trim(),params=new URLSearchParams();if(/^\d{5}$/.test(location))params.set("zipCode",location);else if(/^[A-Za-z]{2}$/.test(location))params.set("state",location.toUpperCase());else if(location.includes(",")){const parts=location.split(",").map(x=>x.trim()).filter(Boolean);if(parts.length<2||parts[1].length!==2)return json(res,400,{error:"Enter City, ST or a two-letter state abbreviation."});params.set("city",parts[0]);params.set("state",parts[1].toUpperCase())}else return json(res,400,{error:"Enter a ZIP code, state abbreviation or City, ST."});const min=Number(body.minPrice)||0,max=Number(body.maxPrice)||0;if(min<0||max<0||(min&&max&&min>max))return json(res,400,{error:"Check the price range."});if(min||max)params.set("price",(min?String(min):"*")+":"+(max?String(max):"*"));params.set("status","Active");params.set("limit","20");const upstream=await fetch("https://api.rentcast.io/v1/listings/sale?"+params.toString(),{headers:{"Accept":"application/json","X-Api-Key":process.env.RENTCAST_API_KEY}});const data=await upstream.json();if(!upstream.ok)return json(res,502,{error:data.message||data.error||"Property data provider request failed."});const listings=Array.isArray(data)?data:[];return json(res,200,{source:"RentCast",retrievedAt:new Date().toISOString(),count:listings.length,listings:listings.slice(0,20)})}catch(e){return json(res,502,{error:e.message||"Unable to retrieve property listings."})}
  }
  if(req.method!=="GET"&&req.method!=="HEAD")return json(res,405,{error:"Method not allowed"});
