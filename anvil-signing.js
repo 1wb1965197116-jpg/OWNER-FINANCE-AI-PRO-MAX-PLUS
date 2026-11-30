@@ -16,6 +16,11 @@ module.exports = function makeSigning({json,send,readBody,originOkay,currentSess
   if(req.method==='POST'&&!originOkay(req))return json(res,403,{error:'Request origin check failed.'});
   try{
    if(req.method==='GET'&&url==='/api/esign/packets')return json(res,200,{packets:await list(user)});
+   if(req.method==='POST'&&url==='/api/esign/locate'){
+    const b=await readBody(req,8*1024*1024);if(typeof b.pdf!=='string'||!/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(b.pdf))return json(res,400,{error:'Select a valid PDF.'});
+    const bytes=Buffer.from(b.pdf,'base64');if(bytes.length>5*1024*1024||bytes.subarray(0,5).toString()!=='%PDF-')return json(res,400,{error:'PDF must be no larger than 5 MB.'});
+    try{return json(res,200,await require('./signature-locator')(bytes))}catch{return json(res,422,{error:'Could not safely detect signature lines. Enter positions manually.'})}
+   }
    if(req.method==='POST'&&url==='/api/esign/create'){
     const b=await readBody(req,8*1024*1024);const name=String(b.name||'').trim().slice(0,150),filename=String(b.filename||'contract.pdf').replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,100);const signers=b.signers;
     if(!name||!Array.isArray(signers)||signers.length<1||signers.length>8||typeof b.pdf!=='string'||!/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(b.pdf))return json(res,400,{error:'Provide a PDF, a packet name, and one to eight signers.'});
