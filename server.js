@@ -4,6 +4,7 @@ const fs=require("node:fs");
 const path=require("node:path");
 const crypto=require("node:crypto");
 const {BUYER_KEY,saveMerged}=require("./buyer-cloud-merge");
+const {normalizeIncomingLead,isDuplicateLead}=require("./lead-ingest");
 const {promisify}=require("node:util");
 const {Pool}=require("pg");
 const PORT=Number(process.env.PORT||3000),ROOT=__dirname;
@@ -186,11 +187,8 @@ async function handleISpeedWebhook(req,res){
  if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return json(res,401,{error:"Webhook authentication failed."});
  if(!pool||!dbReady||!workspaceKey())return json(res,503,{error:"Secure cloud storage is not ready."});
  let body;try{body=await readBody(req,1024*1024)}catch(e){return json(res,400,{error:e.message})}
- const pick=(obj,keys)=>{for(const k of keys){for(const [name,value] of Object.entries(obj||{})){if(name.toLowerCase().replace(/[^a-z0-9]/g,"")===k.toLowerCase().replace(/[^a-z0-9]/g,"")&&value!=null&&String(value).trim())return String(value).trim()}}return""};
- const flat={...(body||{}),...(body.data&&typeof body.data==="object"?body.data:{}),...(body.lead&&typeof body.lead==="object"?body.lead:{})};
- const lead={name:pick(flat,["sellerName","name","contactName","fullName"])||"Seller name not provided",phone:pick(flat,["phone","phoneNumber","mobile"]),email:pick(flat,["email","emailAddress"]),address:pick(flat,["propertyAddress","address","streetAddress"]),price:pick(flat,["askingPrice","price","listPrice"]),estimatedValue:pick(flat,["estimatedValue","arv","marketValue"]),situation:pick(flat,["motivation","reason","sellerSituation"]),timeline:pick(flat,["timeline","sellTimeframe"]),finance:pick(flat,["sellerFinancing","financing","terms"])||"Not discussed",permission:pick(flat,["contactPermission","consent"]),notes:pick(flat,["notes","description","comments"]),source:"iSpeedToLead via Zapier",contact:"Phone",follow:"",history:[],created:new Date().toISOString()};
- if(!lead.address&&!lead.phone&&!lead.email)return json(res,400,{error:"Payload needs a property address, phone number, or email address.",receivedFields:Object.keys(flat).slice(0,40)});
- const identity=(lead.address||lead.phone||lead.email).toLowerCase().replace(/[^a-z0-9]/g,"");
+ const lead=normalizeIncomingLead(body);
+ if(!lead.address&&!lead.phone&&!lead.email)return json(res,400,{error:"Payload needs a property address, phone number, or email address."});
  const clientId="ofpmplus_seller_crm_v1";
  try{
   const result=await tx(async c=>{
@@ -201,7 +199,7 @@ async function handleISpeedWebhook(req,res){
    const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE record_type='user_setting' AND client_record_id=$1 LIMIT 1",[clientId]);
    let leads=[];
    if(q.rowCount){const row=q.rows[0];leads=decryptWorkspace({nonce:row.nonce,auth_tag:row.auth_tag,ciphertext:row.ciphertext})||[]}
-   const duplicate=leads.some(x=>{const vals=[x.address,x.phone,x.email].filter(Boolean).map(v=>String(v).toLowerCase().replace(/[^a-z0-9]/g,""));return vals.includes(identity)});
+   const duplicate=isDuplicateLead(lead,leads);
    if(duplicate)return {added:false,total:leads.length};
    lead.id=crypto.randomUUID();leads.unshift(lead);
    const enc=encryptWorkspace(leads);
