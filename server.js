@@ -3,6 +3,7 @@ const http=require("node:http");
 const fs=require("node:fs");
 const path=require("node:path");
 const crypto=require("node:crypto");
+const {BUYER_KEY,saveMerged}=require("./buyer-cloud-merge");
 const {promisify}=require("node:util");
 const {Pool}=require("pg");
 const PORT=Number(process.env.PORT||3000),ROOT=__dirname;
@@ -98,15 +99,21 @@ async function handleWorkspace(req,res,url){
  if(req.method==="GET"&&url==="/api/workspace/sync"){
   try{const records=await tx(async c=>{await setUser(c,user.id);const q=await c.query("SELECT client_record_id,nonce,auth_tag,ciphertext,updated_at FROM workspace_records WHERE record_type='user_setting' ORDER BY updated_at ASC");return q.rows.map(row=>({key:row.client_record_id,value:decryptWorkspace(row),updatedAt:row.updated_at}))});return json(res,200,{ok:true,count:records.length,records})}catch(e){console.error("Cloud restore failed:",e.message);return json(res,503,{error:"Cloud records could not be decrypted. Verify the encryption key and key version."})}
  }
+ if(req.method==="POST"&&url==="/api/workspace/buyers/merge"){
+  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+  let body;try{body=await readBody(req,1024*1024)}catch(e){return json(res,400,{error:e.message})}
+  if(!Array.isArray(body.buyers)||body.buyers.length<1||body.buyers.length>100)return json(res,400,{error:"Send between 1 and 100 buyers."});
+  try{const buyers=await tx(async c=>{await setUser(c,user.id);return saveMerged(c,user.id,body.buyers,encryptWorkspace,decryptWorkspace)});return json(res,200,{ok:true,buyers})}catch(e){console.error("Buyer merge rejected:",e.message);return json(res,409,{error:"Buyer merge stopped; existing cloud buyers were not changed. "+e.message})}
+ }
  if(req.method==="POST"&&url==="/api/workspace/sync"){
   if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
   let body;try{body=await readBody(req,5*1024*1024)}catch(e){return json(res,400,{error:e.message})}
   const records=body.records;if(!Array.isArray(records)||records.length<1||records.length>100)return json(res,400,{error:"Send between 1 and 100 workspace records per batch."});
   for(const r of records){if(!r||typeof r.key!=="string"||!(r.key==="ofpmplus_workspace_v1"||r.key.startsWith("ofpmplus_"))||r.key.length>180||!Object.prototype.hasOwnProperty.call(r,"value"))return json(res,400,{error:"A workspace record has an invalid key or value."})}
-  try{const count=await tx(async c=>{await setUser(c,user.id);let n=0;for(const r of records){const enc=encryptWorkspace(r.value);const q=await c.query("INSERT INTO workspace_records(user_id,record_type,client_record_id,schema_version,encryption_key_version,nonce,auth_tag,ciphertext,safe_metadata) VALUES($1,'user_setting',$2,1,1,$3,$4,$5,'{}'::jsonb) ON CONFLICT(user_id,record_type,client_record_id) DO UPDATE SET schema_version=EXCLUDED.schema_version,encryption_key_version=EXCLUDED.encryption_key_version,nonce=EXCLUDED.nonce,auth_tag=EXCLUDED.auth_tag,ciphertext=EXCLUDED.ciphertext,updated_at=now() RETURNING (xmax=0) AS inserted",[user.id,r.key,enc.nonce,enc.authTag,enc.ciphertext]);await c.query("INSERT INTO audit_events(user_id,event_type,record_type,record_id) VALUES($1,$2,'user_setting',$3)",[user.id,q.rows[0].inserted?"record_created":"record_updated",r.key]);n++}return n});return json(res,200,{ok:true,saved:count,encryptedAtRest:true})}catch(e){console.error("Cloud sync save failed:",e.message);return json(res,503,{error:"Cloud sync could not save this batch. No local data was deleted."})}
+  try{const count=await tx(async c=>{await setUser(c,user.id);let n=0;for(const r of records){if(r.key===BUYER_KEY){await saveMerged(c,user.id,r.value,encryptWorkspace,decryptWorkspace);n++;continue}const enc=encryptWorkspace(r.value);const q=await c.query("INSERT INTO workspace_records(user_id,record_type,client_record_id,schema_version,encryption_key_version,nonce,auth_tag,ciphertext,safe_metadata) VALUES($1,'user_setting',$2,1,1,$3,$4,$5,'{}'::jsonb) ON CONFLICT(user_id,record_type,client_record_id) DO UPDATE SET schema_version=EXCLUDED.schema_version,encryption_key_version=EXCLUDED.encryption_key_version,nonce=EXCLUDED.nonce,auth_tag=EXCLUDED.auth_tag,ciphertext=EXCLUDED.ciphertext,updated_at=now() RETURNING (xmax=0) AS inserted",[user.id,r.key,enc.nonce,enc.authTag,enc.ciphertext]);await c.query("INSERT INTO audit_events(user_id,event_type,record_type,record_id) VALUES($1,$2,'user_setting',$3)",[user.id,q.rows[0].inserted?"record_created":"record_updated",r.key]);n++}return n});return json(res,200,{ok:true,saved:count,encryptedAtRest:true})}catch(e){console.error("Cloud sync save failed:",e.message);return json(res,503,{error:"Cloud sync could not save this batch. No local data was deleted."})}
  }
  if(req.method==="DELETE"&&url.startsWith("/api/workspace/record/")){
-  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});const id=decodeURIComponent(url.slice("/api/workspace/record/".length));if(!(id==="ofpmplus_workspace_v1"||id.startsWith("ofpmplus_"))||id.length>180)return json(res,400,{error:"Invalid workspace record key."});
+  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});const id=decodeURIComponent(url.slice("/api/workspace/record/".length));if(!(id==="ofpmplus_workspace_v1"||id.startsWith("ofpmplus_"))||id.length>180)return json(res,400,{error:"Invalid workspace record key."});if(id===BUYER_KEY)return json(res,409,{error:"Deleting the entire buyer collection is disabled to protect cloud buyers."});
   try{const deleted=await tx(async c=>{await setUser(c,user.id);const q=await c.query("DELETE FROM workspace_records WHERE record_type='user_setting' AND client_record_id=$1 RETURNING id",[id]);if(q.rowCount)await c.query("INSERT INTO audit_events(user_id,event_type,record_type,record_id) VALUES($1,'record_deleted','user_setting',$2)",[user.id,id]);return q.rowCount});return json(res,200,{ok:true,deleted})}catch{return json(res,503,{error:"Cloud record could not be deleted."})}
  }
  return json(res,405,{error:"Method not allowed"});
