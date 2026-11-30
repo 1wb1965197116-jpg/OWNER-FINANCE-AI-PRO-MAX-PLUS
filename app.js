@@ -468,8 +468,8 @@ const cloudRestoreButton=document.getElementById("cloudRestore");if(cloudRestore
 
 let resetToken="";
 if(location.hash.startsWith("#reset=")){resetToken=location.hash.slice(7);history.replaceState(null,"",location.pathname+location.search);document.getElementById("resetPasswordPanel").classList.remove("hidden");document.querySelector('[data-view="settings"]').click()}
-document.getElementById("forgotPassword").onclick=()=>{document.getElementById("resetEmail").value=document.getElementById("cloudEmail").value;document.getElementById("forgotPasswordPanel").classList.remove("hidden");cloudSetStatus("")};
-document.getElementById("sendResetLink").onclick=async()=>{try{const d=await cloudApi("/api/auth/forgot-password",{method:"POST",body:JSON.stringify({email:document.getElementById("resetEmail").value})});cloudSetStatus(d.message)}catch(e){cloudSetStatus(e.message,true)}};
+document.getElementById("forgotPasswordPanel").addEventListener("toggle",()=>{if(document.getElementById("forgotPasswordPanel").open&&!document.getElementById("resetEmail").value)document.getElementById("resetEmail").value=document.getElementById("cloudEmail").value});
+document.getElementById("sendResetLink").onclick=async()=>{const status=document.getElementById("resetLinkStatus");status.textContent="Requesting reset link…";try{const d=await cloudApi("/api/auth/forgot-password",{method:"POST",body:JSON.stringify({email:document.getElementById("resetEmail").value})});status.textContent=d.message}catch(e){status.textContent=e.message}};
 document.getElementById("finishReset").onclick=async()=>{const a=document.getElementById("resetNewPassword"),b=document.getElementById("resetConfirmPassword");if(a.value!==b.value){cloudSetStatus("Passwords do not match.",true);return}try{const d=await cloudApi("/api/auth/reset-password",{method:"POST",body:JSON.stringify({token:resetToken,password:a.value})});a.value="";b.value="";resetToken="";document.getElementById("resetPasswordPanel").classList.add("hidden");await cloudRefresh();cloudSetStatus(d.message)}catch(e){cloudSetStatus(e.message,true)}};
 cloudRefresh();
 
