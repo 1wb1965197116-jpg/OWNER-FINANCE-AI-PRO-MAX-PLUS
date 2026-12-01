@@ -123,7 +123,8 @@ test("seller assembly line automatically resumes leads, evidence reviews and com
  assert.match(app,/queueAutoCombinedSellerReport\(latest\)/);
  assert.match(app,/refreshSellerEvidenceFromCloud\(lead,item\)/);
  assert.match(app,/screeningCompletedAt/);
- assert.match(app,/setInterval\(\(\)=>\{if\(document\.visibilityState==="visible"\)refreshImportedSellerLeads\(\)\},60000\)/);
+ assert.match(app,/refreshCloudDealAutomation\(\)\.finally\(/);
+ assert.match(app,/resumeSellerAssemblyLine\(\)/);
  assert.match(app,/Assembly line:/);
 });
 test("buyer disposition refreshes automatically when underwriting or buyer profiles change",()=>{
