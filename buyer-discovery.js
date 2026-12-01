@@ -57,10 +57,11 @@ function normalizeBuyerResearchCandidates(raw,allowedSources=[],deal={},now=Date
   seen.add(sourceUrl);
   out.push({
    id:"buyer-research:"+crypto.createHash("sha256").update(sourceUrl).digest("hex").slice(0,32),
+   dealId:String(deal.id||"").slice(0,100),
    companyName,website:website&&allowed.has(website)?website:"",
    sourceUrl,sourceTitle:String(row.sourceTitle||allowed.get(sourceUrl)||"Public web source").slice(0,240),
    buyerCategory:String(row.buyerCategory||"Real-estate investor").slice(0,100),
-   marketServed:String(row.marketServed||deal.address||"Not established").slice(0,240),
+   marketServed:String(row.marketServed||"Not established").slice(0,240),
    evidenceOfBuying:String(row.evidenceOfBuying||row.description||"No specific acquisition evidence extracted; verify independently.").slice(0,700),
    propertyAddress:String(deal.address||"").slice(0,300),
    discoveredAt:new Date(now).toISOString(),status:"unverified",
