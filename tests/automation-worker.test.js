@@ -117,3 +117,14 @@ test("background disposition uses encrypted cloud buyers and never initiates out
  assert.match(worker,/Never contact anyone, send anything, make offers, sign documents or move money/);
  assert.match(worker,/Background buyer matching and deal package completed/);
 });
+
+test("device refresh imports cloud automation while preserving owner checklist attestations",()=>{
+ const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
+ const agents=fs.readFileSync(path.join(__dirname,"..","agents.js"),"utf8");
+ assert.match(app,/refreshCloudDealAutomation/);
+ assert.match(app,/cloudScreen\.qualificationChecklist/);
+ assert.match(app,/old\?\.status==="verified"/);
+ assert.match(app,/ofpm:cloud-deals-updated/);
+ assert.match(agents,/ofpm:cloud-deals-updated/);
+ assert.match(agents,/!d\.sellerLeadId/);
+});
