@@ -41,6 +41,26 @@
  function saveSettings(){settings={markets:el("agentMarkets").value,buyerTypes:el("agentBuyerTypes").value,dealTypes:el("agentDealTypes").value,outreach:el("agentOutreach").value};write(SETTINGS_KEY,settings);el("agentSettingsStatus").textContent="Settings saved on this device. They are included in the app's encrypted backup/cloud workspace transfer."}
  function hydrateSettings(){for(const [id,key] of [["agentMarkets","markets"],["agentBuyerTypes","buyerTypes"],["agentDealTypes","dealTypes"],["agentOutreach","outreach"]])el(id).value=settings[key]||defaults[key]}
  const matchScore=window.matchBuyerCriteria;
+ const RESEARCH_KEY="ofpmplus_buyer_research_leads_v1";
+ function renderBuyerResearch(){
+  const host=el("buyerResearchInbox");if(!host)return;
+  const rows=read(RESEARCH_KEY,[]);
+  if(!Array.isArray(rows)||!rows.length){host.className="empty";host.textContent="No automatic buyer research leads yet. Underwritten deals with fewer than three potential matches are researched in the background.";return}
+  host.className="crm-list";
+  host.innerHTML=rows.slice(0,40).map(x=>'<div class="crm-card"><div><b>'+esc(x.companyName||"Unidentified business")+'</b><small>'+esc(x.buyerCategory||"Investor")+' · '+esc(x.marketServed||"Market not established")+'</small><small>'+esc(x.evidenceOfBuying||"No specific acquisition evidence extracted.")+'</small><small><a href="'+esc(x.sourceUrl||"#")+'" target="_blank" rel="noopener noreferrer">'+esc(x.sourceTitle||"View public source")+'</a></small></div><div><span class="crm-flag">Unverified research lead</span></div><div class="actions"><button class="textbtn" data-research-load="'+esc(x.id)+'">Load for verification</button></div></div>').join("");
+  host.querySelectorAll("[data-research-load]").forEach(btn=>btn.onclick=()=>{
+   const x=rows.find(y=>y.id===btn.dataset.researchLoad);if(!x)return;
+   el("buyerCompany").value=x.companyName||"";
+   el("buyerStates").value=x.marketServed||"";
+   el("agentBuyerStatus").value="Needs verification";
+   el("buyerPermission").value="Not recorded";
+   el("buyerProofFunds").value="Not reviewed";
+   el("buyerNotes").value="Automatically discovered public research lead. Not a verified buyer. Source: "+(x.sourceUrl||"")+"\n"+(x.evidenceOfBuying||"")+"\nVerify legal identity, active acquisition criteria, recent transactions, funding and contact permission independently.";
+   el("buyerProfileForm").scrollIntoView({behavior:"smooth",block:"center"});
+   el("buyerCompany").focus();
+   el("agentBuyerFormStatus").textContent="Loaded as an unverified lead. Review the source and complete verification before saving or contacting.";
+  });
+ }
  function renderBuyers(){
   const host=el("agentBuyerList");if(!host)return;
   el("agentBuyerCount").textContent=buyerProfiles.length;el("agentDealCount").textContent=currentDeals().length;
@@ -105,13 +125,22 @@
   btn.disabled=false;btn.textContent="Run the five-agent team";
  }
  function buyerOffersSafe(){try{return typeof buyerOffers!=="undefined"?buyerOffers.slice(0,20).map(x=>({deal:x.dealId,price:x.price,status:x.status,finance:x.finance})):[]}catch{return[]}}
+ async function mergeNewBuyerToCloud(b){
+  try{
+   const r=await fetch("/api/workspace/buyers/merge",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({buyers:[b]})});
+   const data=await r.json();if(!r.ok)throw new Error(data.error||"Cloud merge failed.");
+   if(!Array.isArray(data.buyers)||!data.buyers.some(x=>x.id===b.id))throw new Error("Cloud did not confirm this buyer.");
+   el("agentBuyerFormStatus").textContent="Buyer profile saved and merged into encrypted cloud. Verification and consent status remain exactly as entered.";
+   window.dispatchEvent(new CustomEvent("ofpm:cloud-buyers-updated"));
+  }catch(err){el("agentBuyerFormStatus").textContent="Buyer saved on this device; encrypted cloud merge needs review: "+String(err.message||err).slice(0,220)}
+ }
  function saveBuyer(e){
   e.preventDefault();const v=id=>el(id).value.trim(),editId=el("buyerProfileForm").dataset.editId;
   const b={id:editId|| (crypto.randomUUID?crypto.randomUUID():String(Date.now())),name:v("buyerContactName"),company:v("buyerCompany"),email:v("buyerEmail"),phone:v("buyerPhone"),states:v("buyerStates"),cities:v("buyerCities"),zipCodes:v("buyerZips"),minBudget:v("buyerMinBudget"),maxBudget:v("buyerMaxBudget"),propertyTypes:el("buyerPropertyTypes").value,rehabTolerance:el("buyerRehab").value,financeType:el("buyerFinanceType").value,closingDays:el("buyerClosingDays").value,strategies:el("buyerStrategies").value,status:el("agentBuyerStatus").value,permission:el("buyerPermission").value,proofFunds:el("buyerProofFunds").value,notes:v("buyerNotes"),updated:new Date().toISOString()};
   if(!b.company&&!b.name&&!b.phone){el("agentBuyerFormStatus").textContent="Enter a buyer name, company or phone.";return}
   if(b.minBudget&&b.maxBudget&&Number(b.minBudget)>Number(b.maxBudget)){el("agentBuyerFormStatus").textContent="Minimum budget cannot exceed maximum budget.";return}
   if(editId){buyerProfiles=buyerProfiles.map(x=>x.id===editId?{...x,...b}:x)}else buyerProfiles.unshift(b);
-  write(BUYERS_KEY,buyerProfiles);el("buyerProfileForm").reset();delete el("buyerProfileForm").dataset.editId;el("buyerProfileSave").textContent="Save buyer profile";el("agentBuyerFormStatus").textContent="Buyer profile saved locally. Details and opt-in must be independently verified.";renderBuyers();renderMatches();
+  write(BUYERS_KEY,buyerProfiles);if(!editId)mergeNewBuyerToCloud(b);el("buyerProfileForm").reset();delete el("buyerProfileForm").dataset.editId;el("buyerProfileSave").textContent="Save buyer profile";el("agentBuyerFormStatus").textContent="Buyer profile saved locally. Details and opt-in must be independently verified.";renderBuyers();renderMatches();
   try{window.dispatchEvent(new CustomEvent("ofpm:buyer-profiles-updated"))}catch{}
   currentDeals().filter(d=>!d.sellerLeadId&&["complete","partial"].includes(d.autoUnderwriting?.status)).forEach(d=>autoPrepareDealFlow(d,true));
  }
@@ -194,11 +223,12 @@
   el("runAgentTeam").addEventListener("click",runAgentTeam);
   window.addEventListener("ofpm:buyer-profiles-updated",renderMatches);
   window.addEventListener("ofpm:cloud-buyers-updated",()=>{buyerProfiles=read(BUYERS_KEY,[]);renderBuyers();renderMatches()});
+  window.addEventListener("ofpm:cloud-buyer-research-updated",renderBuyerResearch);
   window.addEventListener("ofpm:cloud-deals-updated",()=>{renderMatches();renderAutoDealFlow()});
-  renderBuyers();renderMatches();renderOutreach();
+  renderBuyers();renderBuyerResearch();renderMatches();renderOutreach();
   renderAutoDealFlow();renderBuyerPortalInvites();
   currentDeals().filter(d=>!d.sellerLeadId&&d.autoUnderwriting&&(d.autoUnderwriting.status==="complete"||d.autoUnderwriting.status==="partial")&&!d.disposition).forEach(d=>autoPrepareDealFlow(d));
-  document.querySelectorAll('[data-view="agents"]').forEach(x=>x.addEventListener("click",()=>{setTimeout(()=>{renderMatches();renderBuyers();renderOutreach()},0)}));
+  document.querySelectorAll('[data-view="agents"]').forEach(x=>x.addEventListener("click",()=>{setTimeout(()=>{renderMatches();renderBuyers();renderBuyerResearch();renderOutreach()},0)}));
  }
  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 })();
