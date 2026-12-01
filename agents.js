@@ -18,6 +18,25 @@
  const money=n=>new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0}).format(Number(n)||0);
  const stateOf=s=>{const m=String(s||"").match(/\b([A-Z]{2})\b/);return m?m[1]:""};
  const currentDeals=()=>Array.isArray(window.deals)?window.deals:(typeof deals!=="undefined"?deals:[]);
+ function syncBuyerInviteActivity(items){
+  const ds=currentDeals();let changed=false;
+  for(const invite of items){
+   const d=ds.find(x=>String(x.id)===String(invite.dealId));if(!d)continue;
+   d.activityHistory=Array.isArray(d.activityHistory)?d.activityHistory:[];
+   const response=invite.response;
+   if(response?.submittedAt){
+    const id="buyer-response:"+invite.id+":"+response.submittedAt;
+    if(!d.activityHistory.some(x=>x.id===id)){d.activityHistory.push({id,type:"buyer_response_received",at:response.submittedAt,buyerName:invite.buyerName,response:response.choice,notes:response.notes||""});changed=true}
+   }
+   const review=invite.ownerReview;
+   if(review?.reviewedAt){
+    const id="buyer-review:"+invite.id+":"+review.reviewedAt;
+    if(!d.activityHistory.some(x=>x.id===id)){d.activityHistory.push({id,type:"buyer_response_reviewed",at:review.reviewedAt,buyerName:invite.buyerName,response:response?.choice||"",decision:review.decision,notes:review.notes||""});changed=true}
+   }
+   d.activityHistory=d.activityHistory.slice(-200);
+  }
+  if(changed){try{localStorage.setItem("ofpmplus_workspace_v1",JSON.stringify(ds))}catch{}window.dispatchEvent(new CustomEvent("ofpm:deal-activity-updated"))}
+ }
  const currentSellers=()=>typeof sellerLeads!=="undefined"&&Array.isArray(sellerLeads)?sellerLeads:[];
  function saveSettings(){settings={markets:el("agentMarkets").value,buyerTypes:el("agentBuyerTypes").value,dealTypes:el("agentDealTypes").value,outreach:el("agentOutreach").value};write(SETTINGS_KEY,settings);el("agentSettingsStatus").textContent="Settings saved on this device. They are included in the app's encrypted backup/cloud workspace transfer."}
  function hydrateSettings(){for(const [id,key] of [["agentMarkets","markets"],["agentBuyerTypes","buyerTypes"],["agentDealTypes","dealTypes"],["agentOutreach","outreach"]])el(id).value=settings[key]||defaults[key]}
@@ -125,7 +144,7 @@
  }
  async function renderBuyerPortalInvites(){
   const host=el("buyerPortalInvites");if(!host)return;
-  try{const r=await fetch("/api/buyer-portal/invites",{cache:"no-store"}),data=await r.json();if(!r.ok)throw new Error(data.error||"Sign in to manage private buyer links.");const items=data.invites||[];if(!items.length){host.className="empty";host.textContent="No private buyer invitations have been created.";return}
+  try{const r=await fetch("/api/buyer-portal/invites",{cache:"no-store"}),data=await r.json();if(!r.ok)throw new Error(data.error||"Sign in to manage private buyer links.");const items=data.invites||[];syncBuyerInviteActivity(items);if(!items.length){host.className="empty";host.textContent="No private buyer invitations have been created.";return}
    host.className="crm-list";host.innerHTML=items.slice().reverse().map(x=>'<div class="crm-card"><div><b>'+esc(x.buyerName)+' · '+esc(x.property||"Property")+'</b><small>Created '+esc(new Date(x.createdAt).toLocaleString())+'</small><small>'+(x.revoked?"Link revoked":x.response?"Buyer response: "+esc(x.response.choice)+" · "+esc(x.response.submittedAt?new Date(x.response.submittedAt).toLocaleString():""):"Awaiting buyer response")+'</small>'+(x.response?.notes?'<small>Buyer notes: '+esc(x.response.notes)+'</small>':"")+'</div><div>'+(x.revoked?'<span class="crm-flag">Revoked</span>':'<button class="textbtn" data-portal-revoke="'+esc(x.id)+'">Revoke link</button>')+(x.response?'<small>Owner review: '+esc(x.ownerReview?.decision||"Pending owner review")+(x.ownerReview?.reviewedAt?" · "+esc(new Date(x.ownerReview.reviewedAt).toLocaleString()):"")+'</small><div class="actions"><button class="textbtn" data-review="approve_followup" data-review-id="'+esc(x.id)+'">Approve follow-up</button><button class="textbtn" data-review="request_information" data-review-id="'+esc(x.id)+'">Request information</button><button class="textbtn" data-review="decline" data-review-id="'+esc(x.id)+'">Decline</button></div>':"")+'</div></div>').join("");
    host.querySelectorAll("[data-portal-revoke]").forEach(b=>b.onclick=async()=>{if(!confirm("Revoke this private buyer link?"))return;b.disabled=true;try{const q=await fetch("/api/buyer-portal/revoke",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({inviteId:b.dataset.portalRevoke})}),v=await q.json();if(!q.ok)throw new Error(v.error||"Could not revoke link.");await renderBuyerPortalInvites()}catch(e){el("agentOutreachNotice").textContent=e.message;b.disabled=false}});
    host.querySelectorAll("[data-review]").forEach(b=>b.onclick=async()=>{
