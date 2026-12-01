@@ -1,14 +1,14 @@
 'use strict';
 (function(root){
- const norm=v=>String(v??"").normalize("NFKD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
- const list=v=>Array.isArray(v)?v.flatMap(x=>String(x??"").split(/[,;|\\n]+/)):String(v??"").split(/[,;|\\n]+/);
+ const norm=v=>String(v??"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
+ const list=v=>Array.isArray(v)?v.flatMap(x=>String(x??"").split(/[,;|\n]+/)):String(v??"").split(/[,;|\\n]+/);
  const tokens=v=>list(v).map(norm).filter(Boolean);
  const hasAny=(hay,needles)=>needles.some(n=>n&&hay.includes(n));
  const locationParts=d=>({
   state:norm([d.state,d.address].filter(Boolean).join(" ")),
   city:norm([d.city,d.address].filter(Boolean).join(" ")),
   county:norm([d.county,d.address].filter(Boolean).join(" ")),
-  zip:String(d.zipCode||d.zip||d.address||"").match(/\\b\\d{5}(?:-\\d{4})?\\b/)?.[0]||""
+  zip:String(d.zipCode||d.zip||d.address||"").match(/\b\d{5}(?:-\d{4})?\b/)?.[0]||""
  });
  function locationMatch(b,d){
   const states=tokens(b.states||b.markets),cities=tokens(b.cities),zips=tokens(b.zipCodes),p=locationParts(d);
