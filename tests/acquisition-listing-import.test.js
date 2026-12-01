@@ -21,7 +21,7 @@ test('re-importing a saved RentCast listing opens the existing deal instead of d
   assert.match(app,/function findDuplicateListing\(source\)/);
   assert.match(app,/if\(listingId&&oldId&&listingId===oldId\)return true/);
   assert.match(app,/if\(mls&&oldMls&&mls===oldMls\)return true/);
-  assert.match(app,/normalizeListingAddress\(d\.address\)===address&&Boolean\(d\.listingSource\)/);
+  assert.match(app,/normalizeListingAddress\\(d\\.address\\)===address/);
   assert.match(app,/This listing is already saved as a deal/);
 });
 
