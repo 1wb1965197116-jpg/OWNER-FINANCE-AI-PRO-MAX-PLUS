@@ -52,3 +52,14 @@ test('public buyer responses are rate limited before parsing or storing submissi
   assert.ok(origin>=0&&limit>origin&&parse>limit,'origin validation and rate limit must run before reading buyer response body');
   assert.match(route,/json\(res,429/);
 });
+
+test('buyer response requests are counted once by the dedicated response limiter',()=>{
+  const start=server.indexOf('async function handleBuyerPortal(');
+  const end=server.indexOf('async function handleEsign',start);
+  const fn=server.slice(start,end>start?end:undefined);
+  assert.match(fn,/if\(url!=="\/api\/buyer-portal\/respond"&&!rateLimit\(req\)\)/);
+  const routeStart=fn.indexOf('if(url==="/api/buyer-portal/respond"&&req.method==="POST"){');
+  const routeEnd=fn.indexOf('const user=await currentSession',routeStart);
+  const route=fn.slice(routeStart,routeEnd);
+  assert.match(route,/if\(!rateLimit\(req\)\)/);
+});
