@@ -49,11 +49,13 @@ async function extractEvidenceText(record){
   const task=pdfjs.getDocument({data:new Uint8Array(bytes),useSystemFonts:true,isEvalSupported:false,disableFontFace:true});
   doc=await task.promise;
   const pageCount=Math.min(doc.numPages,MAX_PDF_PAGES),parts=[];
-  let total=0,usedOcr=false,reviewedPages=0;
+  let total=0,usedOcr=false,reviewedPages=0,ocrPages=0;
   for(let n=1;n<=pageCount&&total<MAX_REVIEW_CHARS;n++){
    const page=await doc.getPage(n),content=await page.getTextContent();
    let pageText=content.items.map(x=>typeof x.str==="string"?x.str:"").join(" ").replace(/\s+/g," ").trim();
    if(!pageText){
+    if(ocrPages>=MAX_OCR_PAGES)break;
+    ocrPages++;
     usedOcr=true;
     const original=page.getViewport({scale:1});
     const scale=Math.min(1.6,Math.sqrt(MAX_OCR_PIXELS/(original.width*original.height)));
