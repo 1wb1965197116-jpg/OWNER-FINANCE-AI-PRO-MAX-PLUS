@@ -144,3 +144,10 @@ test("device refresh imports cloud automation while preserving owner checklist a
  assert.match(agents,/ofpm:cloud-deals-updated/);
  assert.match(agents,/!d\.sellerLeadId/);
 });
+
+test("buyer discovery browser integration and worker files remain syntactically valid",()=>{
+ for(const file of ["automation-worker.js","buyer-discovery.js","app.js","agents.js"]){
+  const source=fs.readFileSync(path.join(__dirname,"..",file),"utf8");
+  assert.doesNotThrow(()=>new Function(source),file+" syntax");
+ }
+});
