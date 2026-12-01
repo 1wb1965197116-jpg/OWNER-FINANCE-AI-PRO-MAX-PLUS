@@ -1,13 +1,18 @@
 "use strict";
 (() => {
- const KEY="ofpmplus_weekly_production_v1",TARGETS=[25,30,40,50,60,70,80,90,100],$=id=>document.getElementById(id);
+ const KEY="ofpmplus_weekly_production_v1";
+ const TARGETS=[25,30,40,50,60,70,80,90,100];
+ const $=id=>document.getElementById(id);
  const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||"null")??fallback}catch{return fallback}};
- const saved=read(KEY,{}),target=$("weeklyDealTarget"),targetValue=$("weeklyDealTargetValue"),closed=$("weeklyDealsClosed"),rate=$("weeklyLeadConversion"),leads=$("weeklyLeadsReceived");
+ const saved=read(KEY,{});
+ const target=$("weeklyDealTarget"),targetValue=$("weeklyDealTargetValue");
+ const closed=$("weeklyDealsClosed"),rate=$("weeklyLeadConversion"),leads=$("weeklyLeadsReceived");
  if(!target||!closed||!rate||!leads)return;
  target.value=String(Math.max(0,TARGETS.indexOf(Number(saved.target))<0?0:TARGETS.indexOf(Number(saved.target))));
  closed.value=String(Math.max(0,Number(saved.closed)||0));
  rate.value=String(Math.max(.1,Math.min(100,Number(saved.rate)||1)));
  leads.value=String(Math.max(0,Number(saved.leads)||0));
+ const fmt=n=>Number(n||0).toLocaleString("en-US");
  function render(){
   const goal=TARGETS[Math.max(0,Math.min(8,Number(target.value)||0))],done=Math.max(0,Number(closed.value)||0);
   const conversion=Math.max(.1,Math.min(100,Number(rate.value)||1)),leadCount=Math.max(0,Number(leads.value)||0);
@@ -24,23 +29,87 @@
   $("productionTargetStatus").textContent=done>=goal?"Weekly closing target reached. Confirm closings in the pipeline records too.":"Planning pace: "+(goal/5).toFixed(1)+" closings per workday. Lead volume uses your "+conversion+"% estimated conversion rate.";
   try{localStorage.setItem(KEY,JSON.stringify({target:goal,closed:done,rate:conversion,leads:leadCount,updatedAt:new Date().toISOString()}))}catch{}
  }
- const fmt=n=>Number(n||0).toLocaleString("en-US");
  function startOfWeek(d){const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));x.setHours(0,0,0,0);return x}
- function renderPipeline(){
-  const deals=read("ofpmplus_workspace_v1",[]),sellers=read("ofpmplus_seller_crm_v1",[]),offers=read("ofpmplus_buyer_room_v1",[]),contracts=read("ofpmplus_contract_queue_v1",[]);
-  const validDeals=Array.isArray(deals)?deals:[],validSellers=Array.isArray(sellers)?sellers:[],validOffers=Array.isArray(offers)?offers:[],validContracts=Array.isArray(contracts)?contracts:[];
-  const reviewed=validDeals.filter(d=>["complete","partial"].includes(d.autoUnderwriting?.status)).length;
-  const matches=validDeals.reduce((n,d)=>n+(Array.isArray(d.disposition?.matches)?d.disposition.matches.length:0),0);
-  const pending=validContracts.filter(c=>c.kind==="Outgoing draft"&&c.status==="Draft - not approved").length;
-  const closedDeals=validDeals.filter(d=>d.status==="Closed"),weekStart=startOfWeek(new Date()),now=new Date();
-  const closedWeek=closedDeals.filter(d=>{const raw=d.closeout?.closedDate;if(!raw)return false;const dt=new Date(raw+"T12:00:00");return !Number.isNaN(dt.getTime())&&dt>=weekStart&&dt<=now}).length;
-  const values={pipelineSellerLeads:validSellers.length,pipelineDeals:validDeals.length,pipelineUnderwritten:reviewed,pipelineBuyerMatches:matches,pipelineBuyerOffers:validOffers.length,pipelinePendingDocs:pending,pipelineClosedTotal:closedDeals.length,pipelineClosedWeek:closedWeek};
+ function closedThisWeek(deals){
+  const from=startOfWeek(new Date()),now=new Date();
+  return deals.filter(d=>{const raw=d.closeout?.closedDate;if(!raw)return false;const dt=new Date(raw+"T12:00:00");return !Number.isNaN(dt.getTime())&&dt>=from&&dt<=now}).length;
+ }
+ function pipelineCounts(records){
+  const get=(key,fallback)=>{const found=records.find(r=>r.key===key);return found?found.value:fallback};
+  const deals=get("ofpmplus_workspace_v1",[]),sellers=get("ofpmplus_seller_crm_v1",[]);
+  const offers=get("ofpmplus_buyer_room_v1",[]),contracts=get("ofpmplus_contract_queue_v1",[]);
+  const buyers=get("ofpmplus_cash_buyer_profiles_v1",[]),invites=get("ofpmplus_buyer_portal_v1",[]);
+  const ds=Array.isArray(deals)?deals:[],ss=Array.isArray(sellers)?sellers:[];
+  const os=Array.isArray(offers)?offers:[],cs=Array.isArray(contracts)?contracts:[];
+  const bs=Array.isArray(buyers)?buyers:[],is=Array.isArray(invites)?invites:[];
+  const closed=ds.filter(d=>d.status==="Closed");
+  return {
+   cloudPipelineSellerLeads:ss.length,
+   cloudPipelineDeals:ds.length,
+   cloudPipelineUnderwritten:ds.filter(d=>["complete","partial"].includes(d.autoUnderwriting?.status)).length,
+   cloudPipelineMatches:ds.reduce((n,d)=>n+(Array.isArray(d.disposition?.matches)?d.disposition.matches.length:0),0),
+   cloudPipelineBuyers:bs.length,
+   cloudPipelineOffers:os.length,
+   cloudPipelineInvites:is.filter(x=>!x.revokedAt).length,
+   cloudPipelineResponses:is.reduce((n,x)=>n+(Array.isArray(x.responses)?x.responses.length:0),0),
+   cloudPipelineDrafts:cs.filter(c=>c.kind==="Outgoing draft"&&c.status==="Draft - not approved").length,
+   cloudPipelineClosed:closed.length,
+   cloudPipelineClosedWeek:closedThisWeek(closed)
+  };
+ }
+ function renderLocalPipeline(){
+  const deals=read("ofpmplus_workspace_v1",[]),sellers=read("ofpmplus_seller_crm_v1",[]);
+  const offers=read("ofpmplus_buyer_room_v1",[]),contracts=read("ofpmplus_contract_queue_v1",[]);
+  const validDeals=Array.isArray(deals)?deals:[],validSellers=Array.isArray(sellers)?sellers:[];
+  const validOffers=Array.isArray(offers)?offers:[],validContracts=Array.isArray(contracts)?contracts:[];
+  const closed=validDeals.filter(d=>d.status==="Closed");
+  const values={
+   pipelineSellerLeads:validSellers.length,
+   pipelineDeals:validDeals.length,
+   pipelineUnderwritten:validDeals.filter(d=>["complete","partial"].includes(d.autoUnderwriting?.status)).length,
+   pipelineBuyerMatches:validDeals.reduce((n,d)=>n+(Array.isArray(d.disposition?.matches)?d.disposition.matches.length:0),0),
+   pipelineBuyerOffers:validOffers.length,
+   pipelinePendingDocs:validContracts.filter(c=>c.kind==="Outgoing draft"&&c.status==="Draft - not approved").length,
+   pipelineClosedTotal:closed.length,
+   pipelineClosedWeek:closedThisWeek(closed)
+  };
   for(const [id,value] of Object.entries(values)){const node=$(id);if(node)node.textContent=fmt(value)}
-  const note=$("pipelineSnapshotNote");if(note)note.textContent="Updated "+new Date().toLocaleTimeString()+". Counts reflect this browser's saved records only. AI underwriting includes complete or partial runs; buyer matches are candidate matches, not commitments. Closed-this-week requires a recorded close date.";
+  const note=$("pipelineSnapshotNote");
+  if(note)note.textContent="Updated "+new Date().toLocaleTimeString()+". Device-only records; upload separately in Settings to make them available in your encrypted cloud account. Buyer responses are held in the cloud portal.";
+ }
+ async function api(url){
+  const response=await fetch(url,{credentials:"same-origin",headers:{"Accept":"application/json"}});
+  let data={};try{data=await response.json()}catch{}
+  if(!response.ok)throw new Error(data.error||("Request failed ("+response.status+")."));
+  return data;
+ }
+ async function loadCloudPipeline(){
+  const button=$("refreshCloudPipeline"),note=$("cloudPipelineNote");
+  if(button)button.disabled=true;
+  if(note)note.textContent="Checking secure account and retrieving your encrypted cloud records…";
+  try{
+   const health=await api("/api/health");
+   if(!health.databaseConfigured)throw new Error("Secure cloud database is not connected yet. The device dashboard remains available.");
+   if(!health.databaseReady)throw new Error("Cloud database security setup is not complete. Check Settings before using cloud reporting.");
+   if(!health.cloudEncryptionConfigured)throw new Error("Cloud encryption is not configured yet. No cloud records were read.");
+   const me=await api("/api/auth/me");
+   if(!me.authenticated)throw new Error("Sign in under Settings → Secure account & encrypted cloud sync, then load this snapshot again.");
+   const data=await api("/api/workspace/sync");
+   if(!Array.isArray(data.records))throw new Error("The cloud returned an unexpected record format.");
+   const values=pipelineCounts(data.records);
+   for(const [id,value] of Object.entries(values)){const node=$(id);if(node)node.textContent=fmt(value)}
+   const newest=data.records.reduce((latest,r)=>{const t=Date.parse(r.updatedAt||"");return Number.isFinite(t)?Math.max(latest,t):latest},0);
+   const savedAt=newest?new Date(newest).toLocaleString():"No saved record timestamp";
+   if(note)note.textContent="Secure cloud snapshot loaded for "+(me.user?.email||"your account")+". "+data.records.length+" encrypted records retrieved. Latest record update: "+savedAt+". This is the last uploaded cloud copy; newer changes on another device are not included until uploaded.";
+  }catch(error){
+   for(const id of ["cloudPipelineSellerLeads","cloudPipelineDeals","cloudPipelineUnderwritten","cloudPipelineMatches","cloudPipelineBuyers","cloudPipelineOffers","cloudPipelineInvites","cloudPipelineResponses","cloudPipelineDrafts","cloudPipelineClosed","cloudPipelineClosedWeek"]){const node=$(id);if(node)node.textContent="—"}
+   if(note)note.textContent=error.message||"Cloud snapshot could not be loaded.";
+  }finally{if(button)button.disabled=false}
  }
  [target,closed,rate,leads].forEach(el=>el.addEventListener("input",render));
- $("refreshProductionPipeline")?.addEventListener("click",renderPipeline);
- window.addEventListener("focus",renderPipeline);
- window.addEventListener("pageshow",renderPipeline);
- render();renderPipeline();
+ $("refreshProductionPipeline")?.addEventListener("click",renderLocalPipeline);
+ $("refreshCloudPipeline")?.addEventListener("click",loadCloudPipeline);
+ window.addEventListener("focus",renderLocalPipeline);
+ window.addEventListener("pageshow",renderLocalPipeline);
+ render();renderLocalPipeline();
 })();
