@@ -198,11 +198,25 @@ function buildAcquisitionSearch(){
   ["Redfin search","https://www.google.com/search?q="+q("site:redfin.com "+typeTerm+" "+location+price)],
   ["Auction / foreclosure leads","https://www.google.com/search?q="+q("foreclosure auction "+typeTerm+" "+location)]
  ];
+ const publicLeadSources=[
+  ["HUD-owned homes","site:hudhomestore.gov "+typeTerm+" "+location],
+  ["Fannie Mae HomePath","site:homepath.fanniemae.com "+typeTerm+" "+location],
+  ["Freddie Mac HomeSteps","site:homesteps.com "+typeTerm+" "+location],
+  ["Auction.com inventory","site:auction.com "+typeTerm+" "+location+" foreclosure bank owned"],
+  ["Xome auction listings","site:xome.com "+typeTerm+" "+location+" auction"],
+  ["Hubzu auction listings","site:hubzu.com "+typeTerm+" "+location+" auction"],
+  ["County sheriff sales","county sheriff sale foreclosure auction "+location+" property"],
+  ["County tax sales and liens","county tax sale tax lien auction "+location+" real estate"],
+  ["Probate and inherited property","probate inherited property for sale "+typeTerm+" "+location],
+  ["Expired and withdrawn listings","expired withdrawn listing motivated seller "+typeTerm+" "+location]
+ ];
+ for(const [name,query] of publicLeadSources)sources.push([name,"https://www.google.com/search?q="+q(query)]);
+
  if(strategy==="Owner financing"||strategy==="Seller financing"||strategy==="Subject-to / existing mortgage"||strategy==="Lease option") sources.unshift(["Creative-finance seller leads","https://www.google.com/search?q="+q('"'+strategyTerms[strategy]+'" '+typeTerm+" "+location)]);
  const box=document.getElementById("acqResults");
  box.classList.remove("empty");
- box.innerHTML='<div class="search-intro"><b>Search brief</b><p>'+esc(typeTerm)+' · '+esc(location)+' · '+esc(strategy)+' · '+esc(price||"Any price")+' · '+esc(priority)+'</p><small>These are live search links, not a feed of verified listings. Review each result and confirm details at the source.</small></div><div class="source-grid">'+sources.map(([name,url])=>'<a class="source-link" href="'+url+'" target="_blank" rel="noopener noreferrer"><b>'+esc(name)+'</b><span>Open current search ↗</span></a>').join("")+'</div>';
- window.lastAcqSpeech="Nationwide acquisition search prepared. Location: "+location+". Property type: "+type+". Strategy: "+strategy+". Price range: "+(min?"at least "+money(min):"no minimum")+" to "+(max?money(max):"no maximum")+". I created "+sources.length+" search destinations. These are search links, not verified property leads. Confirm active status, seller terms, title, condition, rents, taxes and all costs before making an offer.";
+ box.innerHTML='<div class="search-intro"><b>Search brief</b><p>'+esc(typeTerm)+' · '+esc(location)+' · '+esc(strategy)+' · '+esc(price||"Any price")+' · '+esc(priority)+'</p><small>These are source-specific research links, not verified leads or direct feeds. Government, bank, auction and county results may have eligibility rules, fees, deadlines or changing availability. Verify ownership, title, liens, redemption rights, occupancy, condition and sale status with the responsible source before acting.</small></div><div class="source-grid">'+sources.map(([name,url])=>'<a class="source-link" href="'+url+'" target="_blank" rel="noopener noreferrer"><b>'+esc(name)+'</b><span>Open current search ↗</span></a>').join("")+'</div>';
+ window.lastAcqSpeech="Nationwide acquisition search prepared. Location: "+location+". Property type: "+type+". Strategy: "+strategy+". Price range: "+(min?"at least "+money(min):"no minimum")+" to "+(max?money(max):"no maximum")+". I created "+sources.length+" search destinations, including government and bank-owned homes, auction platforms, county sheriff and tax-sale research, probate and expired listings. These are research links, not verified property leads. Confirm active status, seller authority, title, liens, redemption rights, occupancy, condition, rents, taxes and all costs before making an offer.";
  return window.lastAcqSpeech;
 }
 document.getElementById("acquisitionForm").addEventListener("submit",e=>{e.preventDefault();buildAcquisitionSearch()});
