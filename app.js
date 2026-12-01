@@ -1058,6 +1058,24 @@ async function refreshCloudDealAutomation(){
     if(!local.sellerLeadId&&cloud.sellerLeadId){local.sellerLeadId=cloud.sellerLeadId;changed=true}
    }
   }
+  const researchRecord=data.records.find(r=>r.key==="ofpmplus_buyer_research_leads_v1");
+  if(researchRecord&&Array.isArray(researchRecord.value)){
+   const key="ofpmplus_buyer_research_leads_v1";let localResearch=[];
+   try{localResearch=JSON.parse(localStorage.getItem(key)||"[]")}catch{}
+   if(!Array.isArray(localResearch))localResearch=[];
+   const byId=new Map(localResearch.filter(x=>x?.id).map(x=>[x.id,x]));
+   let changedResearch=false;
+   for(const candidate of researchRecord.value){
+    if(!candidate?.id)continue;
+    const old=byId.get(candidate.id);
+    if(!old){localResearch.unshift(candidate);byId.set(candidate.id,candidate);changedResearch=true}
+    else{
+     const preserved={...candidate,status:["verified","do_not_contact"].includes(old.status)?old.status:(candidate.status||"unverified"),ownerNotes:old.ownerNotes||candidate.ownerNotes||""};
+     if(JSON.stringify(old)!==JSON.stringify(preserved)){const index=localResearch.findIndex(x=>x.id===candidate.id);if(index>=0)localResearch[index]=preserved;byId.set(candidate.id,preserved);changedResearch=true}
+    }
+   }
+   if(changedResearch){localStorage.setItem(key,JSON.stringify(localResearch.slice(0,1000)));window.dispatchEvent(new CustomEvent("ofpm:cloud-buyer-research-updated"))}
+  }
   const buyerRecord=data.records.find(r=>r.key==="ofpmplus_cash_buyer_profiles_v1");
   if(buyerRecord&&Array.isArray(buyerRecord.value)){
    const key="ofpmplus_cash_buyer_profiles_v1";let localBuyers=[];
