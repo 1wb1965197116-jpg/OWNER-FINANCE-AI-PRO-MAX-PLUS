@@ -118,6 +118,22 @@ test("background disposition uses encrypted cloud buyers and never initiates out
  assert.match(worker,/Background buyer matching and deal package completed/);
 });
 
+test("worker runs source-cited buyer discovery only after deal package preparation",()=>{
+ const worker=fs.readFileSync(path.join(__dirname,"..","automation-worker.js"),"utf8");
+ const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
+ const agents=fs.readFileSync(path.join(__dirname,"..","agents.js"),"utf8");
+ const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+ assert.match(worker,/type:"web_search"/);
+ assert.match(worker,/include:\["web_search_call\.action\.sources"\]/);
+ assert.match(worker,/parseBuyerDiscoveryOutput/);
+ assert.match(worker,/ofpmplus_buyer_research_leads_v1/);
+ assert.match(worker,/deal\.buyerDiscovery/);
+ assert.match(app,/ofpmplus_buyer_research_leads_v1/);
+ assert.match(agents,/buyerResearchInbox/);
+ assert.match(agents,/Load for verification/);
+ assert.match(html,/Automatic buyer research inbox/);
+ assert.match(worker,/Public research only\. Candidates are not verified buyers/);
+});
 test("device refresh imports cloud automation while preserving owner checklist attestations",()=>{
  const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
  const agents=fs.readFileSync(path.join(__dirname,"..","agents.js"),"utf8");
