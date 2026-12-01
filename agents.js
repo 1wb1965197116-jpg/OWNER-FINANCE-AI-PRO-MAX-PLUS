@@ -113,7 +113,7 @@
   if(editId){buyerProfiles=buyerProfiles.map(x=>x.id===editId?{...x,...b}:x)}else buyerProfiles.unshift(b);
   write(BUYERS_KEY,buyerProfiles);el("buyerProfileForm").reset();delete el("buyerProfileForm").dataset.editId;el("buyerProfileSave").textContent="Save buyer profile";el("agentBuyerFormStatus").textContent="Buyer profile saved locally. Details and opt-in must be independently verified.";renderBuyers();renderMatches();
   try{window.dispatchEvent(new CustomEvent("ofpm:buyer-profiles-updated"))}catch{}
-  currentDeals().filter(d=>["complete","partial"].includes(d.autoUnderwriting?.status)).forEach(d=>autoPrepareDealFlow(d,true));
+  currentDeals().filter(d=>!d.sellerLeadId&&["complete","partial"].includes(d.autoUnderwriting?.status)).forEach(d=>autoPrepareDealFlow(d,true));
  }
  const FLOW_KEY="ofpmplus_auto_deal_flow_v1";
  function renderAutoDealFlow(){
@@ -182,7 +182,7 @@
   renderAutoDealFlow();
  }
  window.autoPrepareDealFlow=autoPrepareDealFlow;
- window.addEventListener("ofpm:deal-underwritten",e=>{const d=currentDeals().find(x=>x.id===e.detail?.dealId);if(d)autoPrepareDealFlow(d)});
+ window.addEventListener("ofpm:deal-underwritten",e=>{const d=currentDeals().find(x=>x.id===e.detail?.dealId);if(d&&!d.sellerLeadId)autoPrepareDealFlow(d)});
  function init(){
   if(!el("view-agents"))return;
   hydrateSettings();write(SETTINGS_KEY,settings);el("saveAgentSettings").addEventListener("click",saveSettings);
@@ -197,7 +197,7 @@
   window.addEventListener("ofpm:cloud-deals-updated",()=>{renderMatches();renderAutoDealFlow()});
   renderBuyers();renderMatches();renderOutreach();
   renderAutoDealFlow();renderBuyerPortalInvites();
-  currentDeals().filter(d=>d.autoUnderwriting&&(d.autoUnderwriting.status==="complete"||d.autoUnderwriting.status==="partial")&&!d.disposition).forEach(d=>autoPrepareDealFlow(d));
+  currentDeals().filter(d=>!d.sellerLeadId&&d.autoUnderwriting&&(d.autoUnderwriting.status==="complete"||d.autoUnderwriting.status==="partial")&&!d.disposition).forEach(d=>autoPrepareDealFlow(d));
   document.querySelectorAll('[data-view="agents"]').forEach(x=>x.addEventListener("click",()=>{setTimeout(()=>{renderMatches();renderBuyers();renderOutreach()},0)}));
  }
  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
