@@ -193,6 +193,8 @@
   el("matchDealForm").addEventListener("submit",e=>{e.preventDefault();const d=currentDeals().find(x=>x.id===el("agentMatchDeal").value);if(!d){alert("Choose a saved property first.");return}for(const [id,key] of [["matchPropertyType","propertyType"],["matchCondition","condition"],["matchFinance","acceptedFinance"],["matchClosingDays","closingDays"]])d[key]=el(id).value;persist();renderMatches();alert("Property matching details saved locally.")});
   el("runAgentTeam").addEventListener("click",runAgentTeam);
   window.addEventListener("ofpm:buyer-profiles-updated",renderMatches);
+  window.addEventListener("ofpm:cloud-buyers-updated",()=>{buyerProfiles=read(BUYERS_KEY,[]);renderBuyers();renderMatches()});
+  window.addEventListener("ofpm:cloud-deals-updated",()=>{renderMatches();renderAutoDealFlow()});
   renderBuyers();renderMatches();renderOutreach();
   renderAutoDealFlow();renderBuyerPortalInvites();
   currentDeals().filter(d=>d.autoUnderwriting&&(d.autoUnderwriting.status==="complete"||d.autoUnderwriting.status==="partial")&&!d.disposition).forEach(d=>autoPrepareDealFlow(d));
