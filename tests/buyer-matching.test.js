@@ -44,3 +44,10 @@ test('two-letter state abbreviations use exact address tokens, not city substrin
  assert.equal(matchBuyer(b,deal).eligible,false);
  assert.equal(matchBuyer({...b,states:'CA, NJ'},deal).eligible,true);
 });
+
+test('land buyer strategy matches land or builder opportunities without treating landlords as land buyers',()=>{
+ const landBuyer={...buyer,strategies:'Builder / developer'};
+ assert.equal(matchBuyer(landBuyer,{...deal,strategy:'Land'}).eligible,true);
+ assert.equal(matchBuyer(landBuyer,{...deal,strategy:'Builder / developer'}).eligible,true);
+ assert.equal(matchBuyer({...buyer,strategies:'Rental / landlord'},{...deal,strategy:'Land'}).eligible,false);
+});
