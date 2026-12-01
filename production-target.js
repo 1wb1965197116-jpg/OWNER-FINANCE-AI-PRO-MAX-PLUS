@@ -32,7 +32,7 @@
  function startOfWeek(d){const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));x.setHours(0,0,0,0);return x}
  function closedThisWeek(deals){
   const from=startOfWeek(new Date()),now=new Date();
-  return deals.filter(d=>{const raw=d.closeout?.closedDate;if(!raw)return false;const dt=new Date(raw+"T12:00:00");return !Number.isNaN(dt.getTime())&&dt>=from&&dt<=now}).length;
+  return deals.filter(d=>{const raw=d.closeout?.closedDate;if(!raw||!d.closeout?.ownerConfirmedAt||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(raw))return false;const p=raw.split("-").map(Number),dt=new Date(p[0],p[1]-1,p[2],12);return dt.getFullYear()===p[0]&&dt.getMonth()===p[1]-1&&dt.getDate()===p[2]&&dt>=from&&dt<=now}).length;
  }
  function pipelineCounts(records){
   const get=(key,fallback)=>{const found=records.find(r=>r.key===key);return found?found.value:fallback};
