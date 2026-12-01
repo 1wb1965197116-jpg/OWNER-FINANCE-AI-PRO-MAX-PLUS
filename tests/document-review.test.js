@@ -76,7 +76,7 @@ test("server stores OCR provenance and handles bounded OCR capacity",()=>{
 test("seller UI offers image and PDF OCR review with accuracy warnings",()=>{
  const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
  assert.match(app,/image\/png/);
- assert.match(app,/OCR-assisted PNG\/JPG reading/);
+ assert.match(app,/OCR-assisted JPG\/PNG/);
  assert.match(app,/OCR warning: optical character recognition can misread/);
 });
 
