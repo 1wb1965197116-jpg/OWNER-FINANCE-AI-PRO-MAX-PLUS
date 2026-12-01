@@ -11,7 +11,7 @@ test("TXT evidence is decoded with bounded character output",async()=>{
  assert.equal(out.text,text);assert.equal(out.format,"TXT");assert.equal(out.truncated,false);
 });
 test("unsupported image formats are not falsely described as OCR reviewed",async()=>{
- await assert.rejects(()=>extractEvidenceText({type:"image/png",dataBase64:Buffer.from([137,80,78,71,13,10,26,10]).toString("base64")}),/supports PDF and TXT/);
+ await assert.rejects(()=>extractEvidenceText({type:"image/png",dataBase64:Buffer.from("not a png").toString("base64")}),/size limit|signature/);
 });
 test("empty, malformed UTF-8 and oversized content are rejected",async()=>{
  await assert.rejects(()=>extractEvidenceText({type:"text/plain",dataBase64:""}),/empty/);
@@ -56,4 +56,28 @@ test("seller CRM exposes a manual combined report action without automatic verif
  assert.match(app,/Build combined seller document report/);
  assert.match(app,/data-seller-evidence-report/);
  assert.match(app,/api\/workspace\/evidence\/report/);
+});
+
+test("OCR extraction is bounded and supports image evidence plus scanned PDF fallback",()=>{
+ const review=fs.readFileSync(path.join(__dirname,"..","document-review.js"),"utf8");
+ assert.match(review,/MAX_OCR_PAGES=5/);
+ assert.match(review,/MAX_OCR_PIXELS=6\*1024\*1024/);
+ assert.match(review,/createWorker\("eng",1/);
+ assert.match(review,/page\.render\(/);
+ assert.match(review,/IMAGE_OCR/);
+ assert.match(review,/PDF_OCR/);
+ assert.match(review,/Another document is being processed/);
+ assert.match(review,/OCR may misread names, numbers, dates and legal terms/);
+});
+test("server stores OCR provenance and handles bounded OCR capacity",()=>{
+ const server=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8");
+ assert.match(server,/ocr:Boolean\(extracted\.ocr\)/);
+ assert.match(server,/ocrEngine:extracted\.ocrEngine/);
+ assert.match(server,/message\.startsWith\("OCR_BUSY:"\)/);
+});
+test("seller UI offers image and PDF OCR review with accuracy warnings",()=>{
+ const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
+ assert.match(app,/image\/png/);
+ assert.match(app,/OCR-assisted PNG\/JPG reading/);
+ assert.match(app,/OCR warning: optical character recognition can misread/);
 });
