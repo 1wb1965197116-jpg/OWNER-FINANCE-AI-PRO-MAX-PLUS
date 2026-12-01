@@ -17,6 +17,7 @@ let autoUnderwritingQueue=Promise.resolve();
 function queueAutoUnderwriting(d,resume=false){
  if(!d||!d.id)return;
  if(!resume&&d.autoUnderwriting&&["queued","running","complete"].includes(d.autoUnderwriting.status))return;
+ if(!resume&&d.autoUnderwriting?.status==="partial"&&Date.now()-Date.parse(d.autoUnderwriting.completedAt||d.autoUnderwriting.queuedAt||0)<15*60*1000)return;
  d.autoUnderwriting={status:"queued",queuedAt:new Date().toISOString(),message:"Queued for automatic Deal Analyzer, RentCast and AI screening."};
  try{persist()}catch{}
  autoUnderwritingQueue=autoUnderwritingQueue.then(()=>runAutoUnderwriting(d)).catch(err=>{
@@ -418,6 +419,10 @@ async function screenSellerLead(id,button){
   s.aiScreening={status:"completed",priority,review,qualificationChecklist,completedAt:new Date().toISOString(),model:result.model||"",error:""};
  }catch(err){s.aiScreening={...(s.aiScreening||{}),status:"failed",error:String(err.message||err).slice(0,300),completedAt:new Date().toISOString()}}
  saveStore(CRMKEY,sellerLeads);renderSellerCRM();
+ if(s.aiScreening?.status==="completed"&&s.convertedDealId){
+  const linked=deals.find(x=>x.id===s.convertedDealId);
+  if(linked)autoUnderwritingQueue=autoUnderwritingQueue.then(()=>{if(linked.autoUnderwriting?.status==="complete"&&!linked.autoUnderwriting?.sellerQualificationContext)queueAutoUnderwriting(linked,true)});
+ }
 }
 function parseSellerQualificationChecklist(review,previous=[]){
  const marker=String(review||"").match(/QUALIFICATION CHECKLIST JSON\s*:\s*(\[[\s\S]*?\])/i);
@@ -482,6 +487,53 @@ async function reviewSellerEvidenceWithAI(s,ev,button){
  }
  ev.aiReview=result.review;saveStore(CRMKEY,sellerLeads);renderSellerCRM();
 }
+let sellerEvidenceAutomationQueue=Promise.resolve();
+async function queueAutoCombinedSellerReport(s){
+ if(!s?.id)return;
+ const items=Array.isArray(s.aiScreening?.qualificationChecklist)?s.aiScreening.qualificationChecklist:[];
+ const evidence=items.flatMap(item=>(Array.isArray(item.evidence)?item.evidence:[]).filter(ev=>ev.storage==="cloud").map(ev=>({item,ev})));
+ if(!evidence.length||evidence.some(x=>!x.ev.aiReview))return;
+ const latestReview=Math.max(...evidence.map(x=>Date.parse(x.ev.aiReview.reviewedAt||0)||0));
+ const oldReport=s.aiEvidenceReport;
+ if(oldReport?.status==="ai_reviewed"&&Date.parse(oldReport.generatedAt||0)>=latestReview)return;
+ if(s.aiEvidenceReportAutomation?.status==="running")return;
+ s.aiEvidenceReportAutomation={status:"running",startedAt:new Date().toISOString(),message:"Combining every reviewed seller document."};
+ saveStore(CRMKEY,sellerLeads);renderSellerCRM();
+ try{
+  const result=await cloudApi("/api/workspace/evidence/report?sellerLeadId="+encodeURIComponent(s.id),{method:"POST",body:"{}"});
+  s.aiEvidenceReport=result.report;
+  s.aiEvidenceReportAutomation={status:"completed",completedAt:new Date().toISOString(),message:"All currently uploaded cloud documents were combined."};
+  items.forEach(item=>{item.combinedReport=result.report});
+  saveStore(CRMKEY,sellerLeads);renderSellerCRM();
+ }catch(error){
+  s.aiEvidenceReportAutomation={status:"failed",completedAt:new Date().toISOString(),message:String(error.message||error).slice(0,300)};
+  saveStore(CRMKEY,sellerLeads);renderSellerCRM();
+ }
+}
+function queueAutoSellerEvidenceReview(s,item,ev){
+ if(!s?.id||!item||!ev||ev.storage!=="cloud"||ev.aiReview)return;
+ if(["queued","running","completed"].includes(ev.automation?.status))return;
+ ev.automation={status:"queued",queuedAt:new Date().toISOString(),message:"Automatically queued for document reading."};
+ saveStore(CRMKEY,sellerLeads);
+ sellerEvidenceAutomationQueue=sellerEvidenceAutomationQueue.then(async()=>{
+  const lead=sellerLeads.find(x=>x.id===s.id),check=lead?.aiScreening?.qualificationChecklist?.find(x=>x.key===item.key),file=check?.evidence?.find(x=>x.id===ev.id);
+  if(!lead||!check||!file||file.aiReview)return;
+  file.automation={status:"running",startedAt:new Date().toISOString(),message:"AI is reading this document."};
+  saveStore(CRMKEY,sellerLeads);renderSellerCRM();
+  try{
+   await reviewSellerEvidenceWithAI(lead,file,null);
+   const latest=sellerLeads.find(x=>x.id===s.id),latestItem=latest?.aiScreening?.qualificationChecklist?.find(x=>x.key===item.key),latestFile=latestItem?.evidence?.find(x=>x.id===ev.id);
+   if(latestFile)latestFile.automation={status:"completed",completedAt:new Date().toISOString(),message:"Document review completed."};
+   saveStore(CRMKEY,sellerLeads);renderSellerCRM();
+   if(latest)await queueAutoCombinedSellerReport(latest);
+  }catch(error){
+   const latest=sellerLeads.find(x=>x.id===s.id),latestItem=latest?.aiScreening?.qualificationChecklist?.find(x=>x.key===item.key),latestFile=latestItem?.evidence?.find(x=>x.id===ev.id);
+   if(latestFile)latestFile.automation={status:"failed",completedAt:new Date().toISOString(),message:String(error.message||error).slice(0,300)};
+   saveStore(CRMKEY,sellerLeads);renderSellerCRM();
+  }
+ });
+}
+
 async function refreshSellerEvidenceFromCloud(s,item){
  const data=await cloudApi("/api/workspace/evidence?sellerLeadId="+encodeURIComponent(s.id));
  const cloud=(Array.isArray(data.evidence)?data.evidence:[]).filter(x=>x.itemKey===item.key);
@@ -493,15 +545,21 @@ async function refreshSellerEvidenceFromCloud(s,item){
   byId.set(String(ev.id),{...(byId.get(String(ev.id))||{}),...next});
  }
  item.evidence=[...byId.values()];
- try{const report=await cloudApi("/api/workspace/evidence/report?sellerLeadId="+encodeURIComponent(s.id));item.combinedReport=report.report}catch{}
+ try{const report=await cloudApi("/api/workspace/evidence/report?sellerLeadId="+encodeURIComponent(s.id));item.combinedReport=report.report;s.aiEvidenceReport=report.report}catch{}
  saveStore(CRMKEY,sellerLeads);renderSellerCRM();
+ for(const ev of item.evidence)if(ev.storage==="cloud"&&!ev.aiReview)queueAutoSellerEvidenceReview(s,item,ev);
+ await queueAutoCombinedSellerReport(s);
 }
 async function uploadSellerEvidenceToCloud(s,item,ev){
  if(!ev?.dataUrl)return;
  const saved=await cloudApi("/api/workspace/evidence",{method:"POST",body:JSON.stringify({sellerLeadId:s.id,itemKey:item.key,fileName:ev.name,mimeType:ev.type,dataUrl:ev.dataUrl})});
  const next={...saved.evidence,storage:"cloud"};
- item.evidence=(Array.isArray(item.evidence)?item.evidence:[]).map(x=>x.id===ev.id?next:x);
+ const existing=Array.isArray(item.evidence)?item.evidence:[];
+ const index=existing.findIndex(x=>x.id===ev.id);
+ if(index>=0)existing.splice(index,1,next);else existing.push(next);
+ item.evidence=existing;
  saveStore(CRMKEY,sellerLeads);renderSellerCRM();
+ queueAutoSellerEvidenceReview(s,item,next);
 }
 async function downloadSellerEvidence(s,ev){
  let dataUrl=ev.dataUrl;
@@ -564,7 +622,7 @@ function renderSellerCRM(){
    const local={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),name:String(file.name||"evidence").replace(/[\\x00-\\x1f\\x7f]/g,"").slice(0,140),type:file.type,size:file.size,addedAt:new Date().toISOString(),dataUrl,storage:"local"};
    try{
     const saved=await cloudApi("/api/workspace/evidence",{method:"POST",body:JSON.stringify({sellerLeadId:s.id,itemKey:item.key,fileName:local.name,mimeType:local.type,dataUrl})});
-    item.evidence.push({...saved.evidence,storage:"cloud"});saveStore(CRMKEY,sellerLeads);renderSellerCRM();
+    const cloudEvidence={...saved.evidence,storage:"cloud"};item.evidence.push(cloudEvidence);saveStore(CRMKEY,sellerLeads);renderSellerCRM();queueAutoSellerEvidenceReview(s,item,cloudEvidence);
    }catch(e){
     if([400,409].includes(e.status)){alert(e.message);return}
     item.evidence.push(local);saveStore(CRMKEY,sellerLeads);renderSellerCRM();alert("Cloud storage is not available right now. The file was saved on this device only. Sign in and use Upload to encrypted cloud when ready.");
@@ -929,6 +987,30 @@ async function refreshImportedSellerLeads(){
   if(added){saveStore(CRMKEY,local);sellerLeads=local;renderSellerCRM();renderMotivatedLeads();for(const item of local){if(item&&item.id&&item.source==="iSpeedToLead via Zapier"&&!deals.some(d=>d.sellerLeadId===item.id))queueSellerLeadUnderwriting(item)}}
   status.textContent=added?added+" new cloud seller lead(s) added to this device.":"Cloud seller leads checked. Existing device records were kept.";
  }catch(e){status.textContent="Cloud leads could not be checked: "+e.message;}
- finally{sellerImportBusy=false}
+ finally{sellerImportBusy=false;try{resumeSellerAssemblyLine()}catch{}}
+}
+let sellerAssemblyLineBusy=false;
+async function resumeSellerAssemblyLine(){
+ if(sellerAssemblyLineBusy)return;sellerAssemblyLineBusy=true;
+ try{
+  for(const lead of sellerLeads)queueSellerLeadUnderwriting(lead);
+  let me;try{me=await cloudApi("/api/auth/me")}catch{return}
+  if(!me.authenticated)return;
+  for(const lead of sellerLeads){
+   const checklist=Array.isArray(lead.aiScreening?.qualificationChecklist)?lead.aiScreening.qualificationChecklist:[];
+   for(const item of checklist){
+    item.evidence=Array.isArray(item.evidence)?item.evidence:[];
+    for(const ev of [...item.evidence]){
+     if(ev.storage!=="cloud"&&ev.dataUrl){
+      try{await uploadSellerEvidenceToCloud(lead,item,ev)}catch{}
+     }
+    }
+    try{await refreshSellerEvidenceFromCloud(lead,item)}catch{}
+   }
+   for(const item of checklist)for(const ev of item.evidence||[])if(ev.storage==="cloud"&&!ev.aiReview)queueAutoSellerEvidenceReview(lead,item,ev);
+  }
+  await sellerEvidenceAutomationQueue;
+  for(const lead of sellerLeads)await queueAutoCombinedSellerReport(lead);
+ }finally{sellerAssemblyLineBusy=false}
 }
 refreshImportedSellerLeads();
