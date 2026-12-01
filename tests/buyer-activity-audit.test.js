@@ -40,3 +40,15 @@ test('buyer responses and owner reviews remain detailed activity events, not cus
   assert.match(server,/type:"buyer_response_reviewed"/);
   assert.ok(!/event_type\s*=\s*'buyer_response_(?:received|reviewed)'/.test(server));
 });
+
+test('public buyer responses are rate limited before parsing or storing submissions',()=>{
+  const start=server.indexOf('if(url==="/api/buyer-portal/respond"&&req.method==="POST"){');
+  const end=server.indexOf('if(req.method==="GET"&&url==="/api/buyer-portal/invites")',start);
+  assert.ok(start>=0&&end>start,'public buyer response route must exist');
+  const route=server.slice(start,end);
+  const origin=route.indexOf('if(!originOkay(req))');
+  const limit=route.indexOf('if(!rateLimit(req))');
+  const parse=route.indexOf('readBody(req,5000)');
+  assert.ok(origin>=0&&limit>origin&&parse>limit,'origin validation and rate limit must run before reading buyer response body');
+  assert.match(route,/json\(res,429/);
+});
