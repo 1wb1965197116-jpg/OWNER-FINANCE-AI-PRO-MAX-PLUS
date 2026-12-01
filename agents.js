@@ -145,20 +145,32 @@
   currentDeals().filter(d=>!d.sellerLeadId&&["complete","partial"].includes(d.autoUnderwriting?.status)).forEach(d=>autoPrepareDealFlow(d,true));
  }
  const FLOW_KEY="ofpmplus_auto_deal_flow_v1";
+
+ function renderDealResearchCandidates(d){
+  const rows=read(RESEARCH_KEY,[]),items=Array.isArray(rows)?rows.filter(x=>String(x.dealId||"")===String(d.id)): [];
+  if(!items.length)return '<p><b>Public research candidates for this property</b></p><p>No public buyer research candidates are attached yet. The background research stage will add sourced leads when it finds suitable public businesses.</p>';
+  return '<p><b>Public research candidates for this property — not qualified buyers</b></p>'+items.slice(0,20).map(x=>{
+   const v=x.verification||{},state=v.status==="research_reviewed"?"Public evidence reviewed — owner verification still required":v.status==="needs_owner_verification"?"Needs owner verification":v.status==="no_reliable_evidence"?"No reliable evidence":v.status==="running"?"Research in progress":v.status==="failed"?"Research retry pending":"Not yet reviewed";
+   const evidence=[v.identityEvidence,v.acquisitionEvidence,v.marketFit,v.propertyTypeFit].filter(Boolean).join(" · ");
+   const sources=Array.isArray(v.sourceTitles)?v.sourceTitles:[];
+   return '<div class="crm-card"><div><b>'+esc(x.companyName||"Unidentified business")+'</b><small>'+esc(state)+' · '+esc(x.marketServed||"Market not established")+'</small><small>'+esc(evidence||x.evidenceOfBuying||"No public acquisition evidence recorded yet.")+'</small><small><a href="'+esc(x.sourceUrl||"#")+'" target="_blank" rel="noopener noreferrer">Open discovery source</a></small>'+(sources.length?'<small>Evidence: '+sources.map(z=>'<a href="'+esc(z.url)+'" target="_blank" rel="noopener noreferrer">'+esc(z.title||"Source")+'</a>').join(" · ")+'</small>':"")+(v.verificationGaps?.length?'<small>Verification gaps: '+esc(v.verificationGaps.join(" · "))+'</small>':"")+'</div><div><span class="crm-flag">Research lead only</span></div></div>';
+  }).join("")+'<p class="notice">Public research leads are not qualified buyers. Verify identity, criteria, recent closings, funding and contact permission before treating any lead as a buyer. No buyer was contacted.</p>';
+ }
+
  function renderAutoDealFlow(){
   const host=el("autoDealFlowBoard");if(!host)return;
   const rows=currentDeals().filter(d=>d.disposition);
   if(!rows.length){host.className="empty";host.textContent="Newly underwritten deals will automatically appear here with buyer matches and a prepared deal package.";return}
   host.className="crm-list";
   host.innerHTML=rows.slice(0,30).map(d=>{
-   const f=d.disposition||{},matches=Array.isArray(f.matches)?f.matches:[];
-   return '<div class="crm-card"><div><b>'+esc(d.address||"Property address needed")+'</b><small>'+esc(f.status||"Preparing buyer matches")+' · '+esc(f.updatedAt?new Date(f.updatedAt).toLocaleString():"")+'</small><small>'+matches.length+' potential buyer matches · '+(f.packageReady?"Deal package prepared":"Package pending")+'</small><small>'+esc(f.summary||"AI is preparing disposition recommendations.")+'</small></div><div><span class="crm-flag">'+(f.aiStatus==="complete"?"AI package reviewed":f.aiStatus||"Queued")+'</span></div><div class="actions"><button class="textbtn" data-flow-view="'+esc(d.id)+'">View deal package</button></div><div class="span2 hidden" data-flow-detail="'+esc(d.id)+'"></div></div>';
+   const f=d.disposition||{},matches=Array.isArray(f.matches)?f.matches:[],researchRows=read(RESEARCH_KEY,[]),researchCount=Array.isArray(researchRows)?researchRows.filter(x=>String(x.dealId||"")===String(d.id)).length:0;
+   return '<div class="crm-card"><div><b>'+esc(d.address||"Property address needed")+'</b><small>'+esc(f.status||"Preparing buyer matches")+' · '+esc(f.updatedAt?new Date(f.updatedAt).toLocaleString():"")+'</small><small>'+matches.length+' saved-profile matches · '+researchCount+' public research leads (unverified) · '+(f.packageReady?"Deal package prepared":"Package pending")+'</small><small>'+esc(f.summary||"AI is preparing disposition recommendations.")+'</small></div><div><span class="crm-flag">'+(f.aiStatus==="complete"?"AI package reviewed":f.aiStatus||"Queued")+'</span></div><div class="actions"><button class="textbtn" data-flow-view="'+esc(d.id)+'">View deal package</button></div><div class="span2 hidden" data-flow-detail="'+esc(d.id)+'"></div></div>';
   }).join("");
   host.querySelectorAll("[data-flow-view]").forEach(btn=>btn.onclick=()=>{
    const d=currentDeals().find(x=>x.id===btn.dataset.flowView),f=d?.disposition;if(!d||!f)return;
    const box=host.querySelector('[data-flow-detail="'+CSS.escape(d.id)+'"]');if(!box)return;
    box.classList.toggle("hidden");
-   if(!box.classList.contains("hidden"))box.innerHTML='<p><b>AI disposition review</b></p><p>'+esc(f.aiReview||"Not available yet").replace(/\n/g,"<br>")+'</p><p><b>Buyer shortlist</b></p>'+(f.matches||[]).map(m=>'<div class="crm-card"><div><b>'+esc(m.buyer)+'</b><small>'+esc(m.matchLabel)+' · '+esc(m.contactStatus)+'</small><small>'+esc((m.why||[]).join(", "))+'</small></div>'+(m.contactStatus==="Eligible for owner-reviewed outreach"?'<div class="actions"><button class="textbtn" data-buyer-invite="'+esc(d.id)+'" data-buyer-id="'+esc(m.buyerId)+'">Create private buyer link</button></div>':"")+'</div>').join("")+'<p><b>Package facts</b></p><pre class="draft">'+esc(JSON.stringify(f.package,null,2))+'</pre><p class="notice">No buyer was contacted. This package is a draft. Buyer eligibility and contact permission must be verified, and you must approve any external communication.</p>';
+   if(!box.classList.contains("hidden"))box.innerHTML='<p><b>AI disposition review</b></p><p>'+esc(f.aiReview||"Not available yet").replace(/\n/g,"<br>")+'</p><p><b>Buyer shortlist</b></p>'+(f.matches||[]).map(m=>'<div class="crm-card"><div><b>'+esc(m.buyer)+'</b><small>'+esc(m.matchLabel)+' · '+esc(m.contactStatus)+'</small><small>'+esc((m.why||[]).join(", "))+'</small></div>'+(m.contactStatus==="Eligible for owner-reviewed outreach"?'<div class="actions"><button class="textbtn" data-buyer-invite="'+esc(d.id)+'" data-buyer-id="'+esc(m.buyerId)+'">Create private buyer link</button></div>':"")+'</div>').join("")+renderDealResearchCandidates(d)+'<p><b>Package facts</b></p><pre class="draft">'+esc(JSON.stringify(f.package,null,2))+'</pre><p class="notice">No buyer was contacted. This package is a draft. Buyer eligibility and contact permission must be verified, and you must approve any external communication.</p>';
    box.querySelectorAll("[data-buyer-invite]").forEach(b=>b.onclick=()=>createBuyerPortalInvite(b.dataset.buyerInvite,b.dataset.buyerId,b));
   });
  }
