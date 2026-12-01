@@ -1,0 +1,68 @@
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const {
+ isBuyerDiscoveryEligible,marketFingerprint,buildBuyerDiscoveryQuery,buildBuyerDiscoveryPrompt,
+ normalizeBuyerResearchCandidates,mergeBuyerResearchCandidates,parseBuyerDiscoveryOutput
+}=require("../buyer-discovery");
+
+const deal=()=>({id:"d1",address:"Jackson, NJ",asking:750000,propertyType:"Multifamily",strategy:"Rental / owner financing",autoUnderwriting:{status:"complete"},disposition:{packageReady:true,matches:[]}});
+
+test("buyer discovery only runs for underwritten deals with an assembled disposition package",()=>{
+ assert.equal(isBuyerDiscoveryEligible(deal()),true);
+ assert.equal(isBuyerDiscoveryEligible({...deal(),autoUnderwriting:{status:"queued"}}),false);
+ assert.equal(isBuyerDiscoveryEligible({...deal(),disposition:{packageReady:false}}),false);
+ assert.equal(isBuyerDiscoveryEligible({...deal(),disposition:{packageReady:true,matches:[1,2,3]}}),false);
+});
+
+test("buyer discovery suppresses fresh runs, recovers stale claims and retries failures after throttle",()=>{
+ const now=Date.now(),fp=marketFingerprint(deal());
+ assert.equal(isBuyerDiscoveryEligible({...deal(),buyerDiscovery:{status:"running",startedAt:new Date(now-60000).toISOString()}},now),false);
+ assert.equal(isBuyerDiscoveryEligible({...deal(),buyerDiscovery:{status:"running",startedAt:new Date(now-11*60*1000).toISOString()}},now),true);
+ assert.equal(isBuyerDiscoveryEligible({...deal(),buyerDiscovery:{status:"failed",completedAt:new Date(now-60*60*1000).toISOString()}},now),false);
+ assert.equal(isBuyerDiscoveryEligible({...deal(),buyerDiscovery:{status:"failed",completedAt:new Date(now-25*60*60*1000).toISOString()}},now),true);
+ assert.equal(isBuyerDiscoveryEligible({...deal(),buyerDiscovery:{status:"complete",completedAt:new Date(now-60*60*1000).toISOString(),marketFingerprint:fp}},now),false);
+ assert.equal(isBuyerDiscoveryEligible({...deal(),buyerDiscovery:{status:"complete",completedAt:new Date(now-60*60*1000).toISOString(),marketFingerprint:"old"}},now),true);
+});
+
+test("buyer research query is specific to the saved property and never invents price criteria",()=>{
+ const q=buildBuyerDiscoveryQuery(deal());
+ assert.match(q,/Jackson, NJ/);assert.match(q,/Multifamily/);assert.match(q,/\$750000/);
+ const p=buildBuyerDiscoveryPrompt(deal());
+ assert.match(p,/Do not invent companies/);assert.match(p,/No outreach/);
+});
+
+test("candidate records require a URL actually returned by web search",()=>{
+ const sources=[{url:"https://investor.example/buy",title:"Investor acquisition page"}];
+ const candidates=normalizeBuyerResearchCandidates([
+  {companyName:"Example Capital",sourceUrl:"https://investor.example/buy",website:"https://investor.example",evidenceOfBuying:"States it buys multifamily"},
+  {companyName:"Invented Capital",sourceUrl:"https://made-up.example",evidenceOfBuying:"Buys properties"},
+  {companyName:"Missing Source"}
+ ],sources,deal(),Date.parse("2026-12-01T12:00:00Z"));
+ assert.equal(candidates.length,1);
+ assert.equal(candidates[0].companyName,"Example Capital");
+ assert.equal(candidates[0].status,"unverified");
+ assert.equal(candidates[0].website,"");
+ assert.match(candidates[0].disclaimer,/Not a verified buyer/);
+});
+
+test("research merge deduplicates candidates and preserves owner verification and do-not-contact status",()=>{
+ const old=[
+  {id:"a",companyName:"A",status:"verified",ownerNotes:"Called and verified"},
+  {id:"b",companyName:"B",status:"do_not_contact",ownerNotes:"Opted out"}
+ ];
+ const merged=mergeBuyerResearchCandidates(old,[{id:"a",companyName:"A updated",status:"unverified"},{id:"b",companyName:"B updated"},{id:"c",companyName:"C"}]);
+ assert.equal(merged.length,3);
+ assert.equal(merged.find(x=>x.id==="a").status,"verified");
+ assert.equal(merged.find(x=>x.id==="a").ownerNotes,"Called and verified");
+ assert.equal(merged.find(x=>x.id==="b").status,"do_not_contact");
+});
+
+test("buyer discovery parser rejects malformed output and filters uncited candidates",()=>{
+ const parsed=parseBuyerDiscoveryOutput(JSON.stringify({summary:"Found one",candidates:[
+  {companyName:"Cited",sourceUrl:"https://source.example/page"},
+  {companyName:"Not cited",sourceUrl:"https://other.example"}
+ ]}),[{url:"https://source.example/page"}],deal());
+ assert.equal(parsed.candidates.length,1);
+ assert.throws(()=>parseBuyerDiscoveryOutput("not JSON",[],deal()),/not valid JSON|no structured/);
+});
