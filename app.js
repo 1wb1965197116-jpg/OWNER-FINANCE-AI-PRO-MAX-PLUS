@@ -824,7 +824,7 @@ if(copyDbConnection)copyDbConnection.onclick=async()=>{
  catch{field.focus();field.select();document.getElementById("dbProvisionStatus").textContent="Select the full connection string and copy it, then paste directly into Render DATABASE_URL."}
 };
 async function cloudRefresh(){const badge=document.getElementById("cloudAccountBadge"),notReady=document.getElementById("cloudNotReady"),login=document.getElementById("cloudLoginPanel"),bootstrap=document.getElementById("cloudBootstrapPanel"),sync=document.getElementById("cloudSyncControls"),signed=document.getElementById("cloudSignedIn");if(!badge)return;try{const health=await cloudApi("/api/health");if(!health.databaseConfigured){badge.textContent="Not activated";notReady.classList.remove("hidden");login.classList.add("hidden");return}if(!health.databaseReady){badge.textContent="Database security setup required";login.classList.add("hidden");if(dbProvisionPanel&&health.databaseProvisioningAvailable)dbProvisionPanel.classList.remove("hidden");notReady.textContent="The database connection exists, but secure account access remains locked until the restricted database role and row-level security are verified.";notReady.classList.remove("hidden");return}if(dbProvisionPanel)dbProvisionPanel.classList.add("hidden");if(!health.cloudEncryptionConfigured){badge.textContent="Encryption key needed";notReady.textContent="Database detected, but cloud storage is not ready until WORKSPACE_ENCRYPTION_KEY is configured securely in Render. Do not upload data yet.";notReady.classList.remove("hidden");login.classList.add("hidden");return}const status=await cloudApi("/api/auth/status");notReady.classList.add("hidden");login.classList.remove("hidden");bootstrap.classList.toggle("hidden",!status.bootstrapAvailable);const me=await cloudApi("/api/auth/me");if(me.authenticated){badge.textContent="Signed in";signed.textContent="Signed in as "+me.user.email;signed.classList.remove("hidden");sync.classList.remove("hidden");document.getElementById("cloudLogout").classList.remove("hidden");document.getElementById("cloudLogin").classList.add("hidden")}else{badge.textContent=status.initialized?"Sign in required":"Owner setup available";signed.classList.add("hidden");sync.classList.add("hidden");document.getElementById("cloudLogout").classList.add("hidden");document.getElementById("cloudLogin").classList.remove("hidden")}}catch(e){badge.textContent="Service not ready";notReady.textContent=e.message;notReady.classList.remove("hidden")}}
-const cloudLoginButton=document.getElementById("cloudLogin");if(cloudLoginButton)cloudLoginButton.onclick=async()=>{try{await cloudApi("/api/auth/login",{method:"POST",body:JSON.stringify({email:document.getElementById("cloudEmail").value,password:document.getElementById("cloudPassword").value})});document.getElementById("cloudPassword").value="";await cloudRefresh();refreshImportedSellerLeads().finally(()=>resumeSellerAssemblyLine());
+const cloudLoginButton=document.getElementById("cloudLogin");if(cloudLoginButton)cloudLoginButton.onclick=async()=>{try{await cloudApi("/api/auth/login",{method:"POST",body:JSON.stringify({email:document.getElementById("cloudEmail").value,password:document.getElementById("cloudPassword").value})});document.getElementById("cloudPassword").value="";await cloudRefresh();refreshCloudDealAutomation();refreshImportedSellerLeads().finally(()=>resumeSellerAssemblyLine());
 setInterval(()=>{if(document.visibilityState==="visible")refreshImportedSellerLeads()},60000);
 window.addEventListener("focus",refreshImportedSellerLeads);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refreshImportedSellerLeads()});
@@ -835,7 +835,7 @@ const showSignUp=document.getElementById("showSignUp"),signupPanel=document.getE
 const createSignUp=document.getElementById("createSignUp");if(createSignUp)createSignUp.onclick=async()=>{const status=document.getElementById("signupStatus"),a=document.getElementById("signupPassword"),b=document.getElementById("signupConfirm"),email=document.getElementById("signupEmail").value;if(a.value!==b.value){status.textContent="Passwords do not match.";return}createSignUp.disabled=true;status.textContent="Creating account…";try{const d=await cloudApi("/api/auth/signup",{method:"POST",body:JSON.stringify({email,displayName:document.getElementById("signupName").value,password:a.value})});a.value="";b.value="";document.getElementById("cloudEmail").value=email;status.textContent=d.message}catch(e){status.textContent=e.message}finally{createSignUp.disabled=false}};
 const cloudLogoutButton=document.getElementById("cloudLogout");if(cloudLogoutButton)cloudLogoutButton.onclick=async()=>{try{await cloudApi("/api/auth/logout",{method:"POST",body:"{}"});await cloudRefresh();cloudSetStatus("Signed out. Local records remain on this device.")}catch(e){cloudSetStatus(e.message,true)}};
 const cloudCreateButton=document.getElementById("cloudCreateOwner");if(cloudCreateButton)cloudCreateButton.onclick=async()=>{try{const body={bootstrapToken:document.getElementById("cloudBootstrapToken").value,email:document.getElementById("cloudBootstrapEmail").value,displayName:document.getElementById("cloudDisplayName").value,password:document.getElementById("cloudBootstrapPassword").value};if(body.password.length<12)throw new Error("Use a password with at least 12 characters.");await cloudApi("/api/auth/bootstrap",{method:"POST",body:JSON.stringify(body)});document.getElementById("cloudBootstrapToken").value="";document.getElementById("cloudBootstrapPassword").value="";await cloudRefresh();cloudSetStatus("Owner account created. Remove OWNER_BOOTSTRAP_TOKEN from Render Environment immediately.")}catch(e){cloudSetStatus(e.message,true)}};
-const cloudUploadButton=document.getElementById("cloudUpload");if(cloudUploadButton)cloudUploadButton.onclick=async()=>{const records=cloudLocalRecords();if(!records.length){cloudSetStatus("No local app records found.",true);return}if(!confirm("Upload "+records.length+" local app records to your encrypted cloud workspace? Matching cloud copies will be replaced except buyer profiles, which are merged and conflicting buyers rejected. Your local data will remain unchanged."))return;try{let saved=0;for(let i=0;i<records.length;i+=20){const d=await cloudApi("/api/workspace/sync",{method:"POST",body:JSON.stringify({records:records.slice(i,i+20)})});saved+=d.saved;cloudSetStatus("Uploaded "+saved+" of "+records.length+" records…")}cloudSetStatus("Upload complete: "+saved+" records stored encrypted at rest. Local records were kept.")}catch(e){cloudSetStatus("Upload stopped: "+e.message,true)}};
+const cloudUploadButton=document.getElementById("cloudUpload");if(cloudUploadButton)cloudUploadButton.onclick=async()=>{const records=cloudLocalRecords();if(!records.length){cloudSetStatus("No local app records found.",true);return}if(!confirm("Upload "+records.length+" local app records to your encrypted cloud workspace? Matching cloud copies will be replaced except buyer profiles, which are merged and conflicting buyers rejected. Your local data will remain unchanged."))return;try{let saved=0;for(let i=0;i<records.length;i+=20){const d=await cloudApi("/api/workspace/sync",{method:"POST",body:JSON.stringify({records:records.slice(i,i+20)})});saved+=d.saved;cloudSetStatus("Uploaded "+saved+" of "+records.length+" records…")}cloudSetStatus("Upload complete: "+saved+" records stored encrypted at rest. Local records were kept.");refreshCloudDealAutomation()}catch(e){cloudSetStatus("Upload stopped: "+e.message,true)}};
 const cloudRestoreButton=document.getElementById("cloudRestore");if(cloudRestoreButton)cloudRestoreButton.onclick=async()=>{if(!confirm("Restore cloud records onto this device? Matching local app records will be overwritten. Create an encrypted backup first. Continue?"))return;try{const d=await cloudApi("/api/workspace/sync");if(!d.records.length){cloudSetStatus("No cloud records were found.");return}if(!confirm("The cloud contains "+d.records.length+" records. Replace matching records on this device and reload the app?"))return;for(const r of d.records){if(!(r.key==="ofpmplus_workspace_v1"||r.key.startsWith("ofpmplus_")))throw new Error("Cloud returned an unexpected record key.");localStorage.setItem(r.key,JSON.stringify(r.value))}cloudSetStatus("Restored "+d.records.length+" records. Reloading…");window.location.reload()}catch(e){cloudSetStatus("Restore stopped: "+e.message,true)}};
 
 let resetToken="";
@@ -844,6 +844,12 @@ document.getElementById("forgotPasswordPanel").addEventListener("toggle",()=>{if
 document.getElementById("sendResetLink").onclick=async()=>{const status=document.getElementById("resetLinkStatus");status.textContent="Requesting reset link…";try{const d=await cloudApi("/api/auth/forgot-password",{method:"POST",body:JSON.stringify({email:document.getElementById("resetEmail").value})});status.textContent=d.message}catch(e){status.textContent=e.message}};
 document.getElementById("finishReset").onclick=async()=>{const a=document.getElementById("resetNewPassword"),b=document.getElementById("resetConfirmPassword");if(a.value!==b.value){cloudSetStatus("Passwords do not match.",true);return}try{const d=await cloudApi("/api/auth/reset-password",{method:"POST",body:JSON.stringify({token:resetToken,password:a.value})});a.value="";b.value="";resetToken="";document.getElementById("resetPasswordPanel").classList.add("hidden");await cloudRefresh();cloudSetStatus(d.message)}catch(e){cloudSetStatus(e.message,true)}};
 cloudRefresh();
+if(!window.__ofpmCloudAutomationPolling){
+ window.__ofpmCloudAutomationPolling=true;
+ window.setInterval(()=>{if(!document.hidden)refreshCloudDealAutomation()},45000);
+ window.addEventListener("focus",refreshCloudDealAutomation);
+ document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshCloudDealAutomation()});
+}
 
 
 /* Firecrawl-powered internet research and public-page scraping. API key stays on the server. */
@@ -993,6 +999,51 @@ async function refreshImportedSellerLeads(){
  }catch(e){status.textContent="Cloud leads could not be checked: "+e.message;}
  finally{sellerImportBusy=false;if(shouldResume)try{resumeSellerAssemblyLine()}catch{}}
 }
+
+let cloudAutomationRefreshBusy=false;
+async function refreshCloudDealAutomation(){
+ if(cloudAutomationRefreshBusy)return;cloudAutomationRefreshBusy=true;
+ try{
+  const me=await cloudApi("/api/auth/me");if(!me.authenticated)return;
+  const data=await cloudApi("/api/workspace/sync");
+  const workspace=data.records.find(r=>r.key==="ofpmplus_workspace_v1");
+  let changed=false;const updatedIds=[];
+  if(workspace&&Array.isArray(workspace.value)){
+   const localById=new Map(deals.filter(d=>d&&d.id).map(d=>[String(d.id),d]));
+   const stamp=x=>Date.parse(x||0)||0;
+   for(const cloud of workspace.value){
+    if(!cloud||!cloud.id)continue;
+    let local=localById.get(String(cloud.id));
+    if(!local&&cloud.sellerLeadId&&cloud.autoUnderwriting){
+     local={...cloud};deals.unshift(local);localById.set(String(local.id),local);changed=true;updatedIds.push(String(local.id));continue;
+    }
+    if(!local)continue;
+    const cloudUnder=cloud.autoUnderwriting,localUnder=local.autoUnderwriting;
+    const cloudAt=stamp(cloudUnder?.completedAt||cloudUnder?.startedAt),localAt=stamp(localUnder?.completedAt||localUnder?.startedAt);
+    if(cloudUnder&&(!localUnder||cloudAt>localAt||(["complete","partial"].includes(cloudUnder.status)&&!["complete","partial"].includes(localUnder.status)))){
+     local.autoUnderwriting=cloudUnder;changed=true;updatedIds.push(String(local.id));
+    }
+    if(cloud.rentcast&&(!local.rentcast||stamp(cloud.rentcast.retrievedAt)>=stamp(local.rentcast.retrievedAt))){local.rentcast=cloud.rentcast;changed=true}
+    if(cloud.metrics&&cloudUnder&&cloudAt>=localAt){local.metrics=cloud.metrics;changed=true}
+    if(cloud.disposition&&(!local.disposition||stamp(cloud.disposition.updatedAt)>=stamp(local.disposition.updatedAt))){local.disposition=cloud.disposition;changed=true;updatedIds.push(String(local.id))}
+    if(!local.sellerLeadId&&cloud.sellerLeadId){local.sellerLeadId=cloud.sellerLeadId;changed=true}
+   }
+  }
+  const buyerRecord=data.records.find(r=>r.key==="ofpmplus_cash_buyer_profiles_v1");
+  if(buyerRecord&&Array.isArray(buyerRecord.value)){
+   const key="ofpmplus_cash_buyer_profiles_v1";let localBuyers=[];
+   try{localBuyers=JSON.parse(localStorage.getItem(key)||"[]")}catch{}
+   if(!Array.isArray(localBuyers))localBuyers=[];
+   const ids=new Set(localBuyers.map(b=>String(b?.id||"")));
+   let added=false;
+   for(const buyer of buyerRecord.value)if(buyer?.id&&!ids.has(String(buyer.id))){localBuyers.push(buyer);ids.add(String(buyer.id));added=true}
+   if(added){localStorage.setItem(key,JSON.stringify(localBuyers));window.dispatchEvent(new CustomEvent("ofpm:cloud-buyers-updated"))}
+  }
+  if(changed){persist();window.dispatchEvent(new CustomEvent("ofpm:cloud-deals-updated",{detail:{dealIds:updatedIds}}))}
+ }catch(e){/* Background sync is best-effort; local edits remain untouched. */}
+ finally{cloudAutomationRefreshBusy=false}
+}
+
 let sellerAssemblyLineBusy=false;
 async function resumeSellerAssemblyLine(){
  if(sellerAssemblyLineBusy)return;sellerAssemblyLineBusy=true;
