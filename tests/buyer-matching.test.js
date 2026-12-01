@@ -38,3 +38,9 @@ test('score reports criteria coverage and never describes missing evidence as st
  assert.ok(m.scorePercent>=0&&m.scorePercent<=100);
  assert.ok(m.unknown.some(x=>x.includes('strategy')));
 });
+
+test('two-letter state abbreviations use exact address tokens, not city substrings',()=>{
+ const b={...buyer,states:'CA',cities:'',zipCodes:''};
+ assert.equal(matchBuyer(b,deal).eligible,false);
+ assert.equal(matchBuyer({...b,states:'CA, NJ'},deal).eligible,true);
+});
