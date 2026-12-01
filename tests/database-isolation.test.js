@@ -48,3 +48,11 @@ test("buyer invitation and response stores use owner-scoped transactions",()=>{
   assert.match(read,/INSERT INTO workspace_records\(user_id,record_type,client_record_id/);
   assert.match(read,/\[ownerId,BUYER_PORTAL_KEY/);
 });
+
+test("workspace record reads and activity writes include explicit owner predicates",()=>{
+  assert.match(server,/SELECT client_record_id,nonce,auth_tag,ciphertext,updated_at FROM workspace_records WHERE user_id=\$1 AND record_type='user_setting'/);
+  assert.match(server,/SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=\$1 AND record_type='user_setting' AND client_record_id=\$2 LIMIT 1",\[ownerId,BUYER_PORTAL_KEY\]\)/);
+  assert.match(server,/SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=\$1 AND record_type='user_setting' AND client_record_id=\$2 LIMIT 1",\[ownerId,"ofpmplus_workspace_v1"\]\)/);
+  assert.match(server,/UPDATE workspace_records SET nonce=\$1,auth_tag=\$2,ciphertext=\$3,updated_at=now\(\) WHERE user_id=\$4 AND record_type='user_setting' AND client_record_id=\$5/);
+  assert.match(server,/SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=\$1 AND record_type='user_setting' AND client_record_id=\$2 LIMIT 1",\[u\.rows\[0\]\.id,clientId\]\)/);
+});
