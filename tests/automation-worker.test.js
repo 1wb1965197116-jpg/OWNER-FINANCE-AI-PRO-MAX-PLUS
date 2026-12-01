@@ -174,3 +174,17 @@ test("deal package UI links public research candidates to the originating proper
  assert.match(agents,/Research lead only/);
  assert.match(agents,/Public research leads are not qualified buyers/);
 });
+
+test("automatic deal disposition stores fit tier, score coverage and explicit conflicts",()=>{
+ const worker=fs.readFileSync(path.join(__dirname,"..","automation-worker.js"),"utf8");
+ const matcher=fs.readFileSync(path.join(__dirname,"..","buyer-matching.js"),"utf8");
+ const agents=fs.readFileSync(path.join(__dirname,"..","agents.js"),"utf8");
+ assert.match(matcher,/scorePercent/);
+ assert.match(matcher,/assessedCriteria/);
+ assert.match(matcher,/conflicts/);
+ assert.match(worker,/fitTier:m\.tier/);
+ assert.match(worker,/scorePercent:Number\(m\.scorePercent\)/);
+ assert.match(worker,/conflicts:m\.conflicts/);
+ assert.match(agents,/criteria coverage/);
+ assert.match(agents,/Conflicts:/);
+});
