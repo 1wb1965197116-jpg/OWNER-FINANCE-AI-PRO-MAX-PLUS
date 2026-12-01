@@ -3,7 +3,8 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const {
  isBuyerDiscoveryEligible,marketFingerprint,buildBuyerDiscoveryQuery,buildBuyerDiscoveryPrompt,
- normalizeBuyerResearchCandidates,mergeBuyerResearchCandidates,parseBuyerDiscoveryOutput
+ normalizeBuyerResearchCandidates,mergeBuyerResearchCandidates,parseBuyerDiscoveryOutput,
+ isBuyerVerificationEligible,buildBuyerVerificationPrompt,parseBuyerVerificationOutput
 }=require("../buyer-discovery");
 
 const deal=()=>({id:"d1",address:"Jackson, NJ",asking:750000,propertyType:"Multifamily",strategy:"Rental / owner financing",autoUnderwriting:{status:"complete"},disposition:{packageReady:true,matches:[]}});
