@@ -55,5 +55,5 @@ test("seller CRM exposes a manual combined report action without automatic verif
  const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
  assert.match(app,/Build combined seller document report/);
  assert.match(app,/data-seller-evidence-report/);
- assert.match(app,/seller-evidence\/report/);
+ assert.match(app,/api\/workspace\/evidence\/report/);
 });
