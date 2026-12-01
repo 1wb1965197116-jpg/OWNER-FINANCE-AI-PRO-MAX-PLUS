@@ -22,7 +22,7 @@ function isBuyerDiscoveryEligible(deal,now=Date.now()){
  const started=Date.parse(state.startedAt||0)||0,completed=Date.parse(state.completedAt||0)||0;
  if(state.status==="running"&&now-started<STALE_RUNNING_MS)return false;
  if(state.marketFingerprint&&state.marketFingerprint!==fingerprint)return true;
- if(state.status==="failed"&&now-completed<RETRY_FAILED_MS)return true;
+ if(state.status==="failed"&&now-completed<RETRY_FAILED_MS)return false;
  if(state.status==="complete"&&now-completed<RESEARCH_REFRESH_MS&&state.marketFingerprint===fingerprint)return false;
  return !state.status||["queued","running","failed","partial"].includes(state.status)||state.status==="complete";
 }
