@@ -3,7 +3,7 @@
 const crypto = require("node:crypto");
 const { extractEvidenceText, buildDocumentReviewInput } = require("./document-review");
 const { matchBuyer } = require("./buyer-matching");
-const { isBuyerDiscoveryEligible, marketFingerprint, buildBuyerDiscoveryPrompt, parseBuyerDiscoveryOutput, mergeBuyerResearchCandidates, isBuyerVerificationEligible, buildBuyerVerificationPrompt, parseBuyerVerificationOutput } = require("./buyer-discovery");
+const { isBuyerDiscoveryEligible, marketFingerprint, buildBuyerDiscoveryPrompt, parseBuyerDiscoveryOutput, mergeBuyerResearchCandidates, isBuyerVerificationEligible, buildBuyerVerificationPrompt, parseBuyerVerificationOutput, analyzeBuyerCoverage } = require("./buyer-discovery");
 
 const CRM_KEY = "ofpmplus_seller_crm_v1";
 const DEALS_KEY = "ofpmplus_workspace_v1";
@@ -500,10 +500,13 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
       deal.buyerDiscovery={
         ...(deal.buyerDiscovery||{}),status:"running",startedAt:new Date().toISOString(),
         workerClaimId:claimId,marketFingerprint:marketFingerprint(deal),
-        summary:"Searching public sources for additional potential buyers in this property's market."
+        coverageStatus:deal.disposition?.package?.buyerCoverage?.coverageStatus||"gap",
+        coverageGaps:deal.disposition?.package?.buyerCoverage?.coverageGaps||[],
+        summary:"Searching public sources to fill this property market buyer-coverage gaps."
       };
       await writeRecord(c,userId,DEALS_KEY,deals);
-      return {userId,dealId:String(deal.id),claimId,deal:JSON.parse(JSON.stringify(deal))};
+      const researchDeal={...deal,buyerCoverage:deal.disposition?.package?.buyerCoverage||null};
+      return {userId,dealId:String(deal.id),claimId,deal:JSON.parse(JSON.stringify(researchDeal))};
     });
   }
 
@@ -661,7 +664,9 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
     }));
     const eligible = ranked.filter(({b,m})=>m.complete&&b.status==="Active"&&b.permission==="Yes — documented opt-in").length;
     const d=job.deal,rc=d.rentcast||{};
+    const coverageAnalysis=analyzeBuyerCoverage(d,matches);
     const buyerCoverage={
+      ...coverageAnalysis,
       savedBuyerProfiles:job.buyers.length,
       potentialCriteriaMatches:ranked.length,
       completeCriteriaMatches:matches.filter(x=>x.complete).length,
@@ -720,7 +725,7 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
           status:result.aiStatus==="complete"?"ready":"partial",
           underwritingCompletedAt:String(deal.autoUnderwriting?.completedAt||""),
           buyerFingerprint:job.buyerFingerprint,startedAt:deal.disposition.startedAt,
-          updatedAt:now,matches:result.matches,package:result.package,packageReady:true,
+          updatedAt:now,matches:result.matches,package:result.package,buyerCoverage:result.package?.buyerCoverage||null,packageReady:true,
           aiStatus:result.aiStatus,aiReview:String(result.aiReview||"").slice(0,10000),
           summary:result.summary+" "+(result.aiStatus==="complete"?"AI prepared the internal disposition review.":"AI review will retry automatically."),
           disclaimer:"Internal matching and preparation only. Buyer criteria are not a commitment or proof of funds. No buyer was contacted; owner approval is required for all external actions."
