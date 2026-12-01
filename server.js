@@ -111,7 +111,7 @@ async function handleWorkspace(req,res,url){
  let user;try{user=await currentSession(req)}catch{return json(res,503,{error:"Account service temporarily unavailable."})}
  if(!user)return json(res,401,{error:"Sign in before using encrypted cloud storage."});
  if(req.method==="GET"&&url==="/api/workspace/sync"){
-  try{const records=await tx(async c=>{await setUser(c,user.id);const q=await c.query("SELECT client_record_id,nonce,auth_tag,ciphertext,updated_at FROM workspace_records WHERE record_type='user_setting' ORDER BY updated_at ASC");return q.rows.map(row=>({key:row.client_record_id,value:decryptWorkspace(row),updatedAt:row.updated_at}))});return json(res,200,{ok:true,count:records.length,records})}catch(e){console.error("Cloud restore failed:",e.message);return json(res,503,{error:"Cloud records could not be decrypted. Verify the encryption key and key version."})}
+  try{const records=await tx(async c=>{await setUser(c,user.id);const q=await c.query("SELECT client_record_id,nonce,auth_tag,ciphertext,updated_at FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' ORDER BY updated_at ASC",[user.id]);return q.rows.map(row=>({key:row.client_record_id,value:decryptWorkspace(row),updatedAt:row.updated_at}))});return json(res,200,{ok:true,count:records.length,records})}catch(e){console.error("Cloud restore failed:",e.message);return json(res,503,{error:"Cloud records could not be decrypted. Verify the encryption key and key version."})}
  }
  if(req.method==="POST"&&url==="/api/workspace/buyers/merge"){
   if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
@@ -209,7 +209,7 @@ async function handleISpeedWebhook(req,res){
    const u=await c.query("SELECT id FROM app_users WHERE account_status='active' ORDER BY created_at ASC LIMIT 1");
    if(!u.rowCount)throw new Error("Owner account not found.");
    await setUser(c,u.rows[0].id);
-   const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE record_type='user_setting' AND client_record_id=$1 LIMIT 1",[clientId]);
+   const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' AND client_record_id=$2 LIMIT 1",[u.rows[0].id,clientId]);
    let leads=[];
    if(q.rowCount){const row=q.rows[0];leads=decryptWorkspace({nonce:row.nonce,auth_tag:row.auth_tag,ciphertext:row.ciphertext})||[]}
    const duplicate=isDuplicateLead(lead,leads);
@@ -228,20 +228,20 @@ async function handleISpeedWebhook(req,res){
 const BUYER_PORTAL_KEY="ofpmplus_buyer_portal_v1";
 function signBuyerPortal(payload){const encoded=Buffer.from(JSON.stringify(payload)).toString("base64url");const sig=crypto.createHmac("sha256",workspaceKey()).update("buyer-portal:"+encoded).digest("base64url");return encoded+"."+sig}
 function verifyBuyerPortal(token){try{if(!workspaceKey()||typeof token!=="string"||token.length>1800)return null;const parts=token.split(".");if(parts.length!==2)return null;const expected=crypto.createHmac("sha256",workspaceKey()).update("buyer-portal:"+parts[0]).digest();const supplied=Buffer.from(parts[1],"base64url");if(supplied.length!==expected.length||!crypto.timingSafeEqual(supplied,expected))return null;const p=JSON.parse(Buffer.from(parts[0],"base64url").toString("utf8"));if(!/^[0-9a-f-]{36}$/i.test(p.o)||!/^[0-9a-f-]{36}$/i.test(p.i)||!/^[0-9a-f]{64}$/.test(p.n))return null;return p}catch{return null}}
-async function readBuyerPortalStore(c,ownerId){await setUser(c,ownerId);await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["buyer-portal:"+ownerId]);const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE record_type='user_setting' AND client_record_id=$1 LIMIT 1",[BUYER_PORTAL_KEY]);return q.rowCount?decryptWorkspace(q.rows[0]):[]}
+async function readBuyerPortalStore(c,ownerId){await setUser(c,ownerId);await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["buyer-portal:"+ownerId]);const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' AND client_record_id=$2 LIMIT 1",[ownerId,BUYER_PORTAL_KEY]);return q.rowCount?decryptWorkspace(q.rows[0]):[]}
 async function writeBuyerPortalStore(c,ownerId,items){const enc=encryptWorkspace(items);const q=await c.query("INSERT INTO workspace_records(user_id,record_type,client_record_id,schema_version,encryption_key_version,nonce,auth_tag,ciphertext,safe_metadata) VALUES($1,'user_setting',$2,1,1,$3,$4,$5,'{}'::jsonb) ON CONFLICT(user_id,record_type,client_record_id) DO UPDATE SET nonce=EXCLUDED.nonce,auth_tag=EXCLUDED.auth_tag,ciphertext=EXCLUDED.ciphertext,updated_at=now() RETURNING id",[ownerId,BUYER_PORTAL_KEY,enc.nonce,enc.authTag,enc.ciphertext]);await c.query("INSERT INTO audit_events(user_id,event_type,record_type,record_id) VALUES($1,'record_updated','user_setting',$2)",[ownerId,"buyer_portal_invites"]);return q.rows[0].id}
 async function appendDealActivity(c,ownerId,dealId,event){
  if(!dealId)return false;
  await setUser(c,ownerId);
  await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["workspace:"+ownerId]);
- const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE record_type='user_setting' AND client_record_id=$1 LIMIT 1",["ofpmplus_workspace_v1"]);
+ const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' AND client_record_id=$2 LIMIT 1",[ownerId,"ofpmplus_workspace_v1"]);
  if(!q.rowCount)return false;
  const list=decryptWorkspace(q.rows[0]);if(!Array.isArray(list))return false;
  const deal=list.find(x=>String(x.id)===String(dealId));if(!deal)return false;
  deal.activityHistory=Array.isArray(deal.activityHistory)?deal.activityHistory:[];
  if(!deal.activityHistory.some(x=>x.id===event.id)){deal.activityHistory.push(event);deal.activityHistory=deal.activityHistory.slice(-200)}
  const enc=encryptWorkspace(list);
- await c.query("UPDATE workspace_records SET nonce=$1,auth_tag=$2,ciphertext=$3,updated_at=now() WHERE record_type='user_setting' AND client_record_id=$4",[enc.nonce,enc.authTag,enc.ciphertext,"ofpmplus_workspace_v1"]);
+ await c.query("UPDATE workspace_records SET nonce=$1,auth_tag=$2,ciphertext=$3,updated_at=now() WHERE user_id=$4 AND record_type='user_setting' AND client_record_id=$5",[enc.nonce,enc.authTag,enc.ciphertext,ownerId,"ofpmplus_workspace_v1"]);
  await c.query("INSERT INTO audit_events(user_id,event_type,record_type,record_id) VALUES($1,'record_updated','user_setting',$2)",[ownerId,event.type+":ofpmplus_workspace_v1"]);
  return true;
 }
