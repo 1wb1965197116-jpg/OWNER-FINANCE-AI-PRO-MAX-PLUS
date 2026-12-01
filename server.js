@@ -130,6 +130,11 @@ async function handleWorkspaceEvidence(req,res,user){
   try{
    const saved=await tx(async c=>{
     await setUser(c,user.id);
+    await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["workspace:"+user.id]);
+    const leadRow=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' AND client_record_id=$2 FOR SHARE",[user.id,"ofpmplus_seller_crm_v1"]);
+    if(!leadRow.rowCount)throw new Error("Upload your seller CRM to encrypted cloud storage before attaching server-side evidence.");
+    const cloudLeads=decryptWorkspace(leadRow.rows[0]);
+    if(!Array.isArray(cloudLeads)||cloudLeads.filter(x=>String(x?.id||"")===input.sellerLeadId).length!==1)throw new Error("This seller lead is not uniquely present in your encrypted cloud CRM. Upload the latest seller CRM and retry.");
     await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["diligence-evidence:"+user.id+":"+input.sellerLeadId]);
     const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='diligence' AND safe_metadata->>'kind'='seller_qualification_evidence'",[user.id]);
     const existing=q.rows.map(row=>decryptWorkspace(row)).filter(x=>x&&x.sellerLeadId===input.sellerLeadId);
@@ -145,7 +150,7 @@ async function handleWorkspaceEvidence(req,res,user){
    return json(res,201,{ok:true,evidence:saved,encryptedAtRest:true});
   }catch(e){
    const message=String(e.message||"");
-   if(message.includes("maximum of 4")||message.includes("maximum of 4 cloud")||message.includes("1.2 MB"))return json(res,409,{error:message});
+   if(message.includes("maximum of 4")||message.includes("1.2 MB")||message.includes("Upload your seller CRM")||message.includes("not uniquely present"))return json(res,409,{error:message});
    console.error("Evidence upload failed:",message);
    return json(res,503,{error:"Evidence could not be saved to encrypted cloud storage. Your local copy was not changed."});
   }
