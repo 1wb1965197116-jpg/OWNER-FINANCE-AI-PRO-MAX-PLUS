@@ -188,3 +188,13 @@ test("automatic deal disposition stores fit tier, score coverage and explicit co
  assert.match(agents,/criteria coverage/);
  assert.match(agents,/Conflicts:/);
 });
+
+test("deal package reports buyer coverage counts without treating opt-in as proof of funds",()=>{
+ const worker=fs.readFileSync(path.join(__dirname,"..","automation-worker.js"),"utf8");
+ assert.match(worker,/savedBuyerProfiles:job\.buyers\.length/);
+ assert.match(worker,/potentialCriteriaMatches:ranked\.length/);
+ assert.match(worker,/completeCriteriaMatches:matches\.filter/);
+ assert.match(worker,/strongCriteriaFits:matches\.filter/);
+ assert.match(worker,/activeWithDocumentedOptInAndCompleteCriteria:eligible/);
+ assert.match(worker,/This is not proof of funds or buyer commitment/);
+});
