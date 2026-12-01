@@ -495,7 +495,7 @@ const server=http.createServer(async(req,res)=>{
  const url=(req.url||"/").split("?")[0];
  if(url==="/api/admin/provision-database")return provisionDatabase(req,res);
  if(url==="/api/integrations/ispeedtolead")return handleISpeedWebhook(req,res);
- if(req.method==="GET"&&url==="/api/health")return json(res,200,{ok:true,app:"OWNER FINANCE AI PRO MAX PLUS",aiConfigured:Boolean(process.env.OPENAI_API_KEY),rentcastConfigured:Boolean(process.env.RENTCAST_API_KEY),databaseConfigured:Boolean(pool),databaseReady:dbReady,databaseProvisioningAvailable:Boolean(process.env.ADMIN_DATABASE_URL&&String(process.env.DB_SETUP_TOKEN||"").length>=32),cloudEncryptionConfigured:Boolean(workspaceKey())});
+ if(req.method==="GET"&&url==="/api/health")return json(res,200,{ok:true,app:"OWNER FINANCE AI PRO MAX PLUS",aiConfigured:Boolean(process.env.OPENAI_API_KEY),rentcastConfigured:Boolean(process.env.RENTCAST_API_KEY),databaseConfigured:Boolean(pool),databaseReady:dbReady,backgroundAutomationActive:Boolean(automationWorkerStop),databaseProvisioningAvailable:Boolean(process.env.ADMIN_DATABASE_URL&&String(process.env.DB_SETUP_TOKEN||"").length>=32),cloudEncryptionConfigured:Boolean(workspaceKey())});
  if(url.startsWith("/api/buyer-portal/"))return handleBuyerPortal(req,res,url);
  if(url.startsWith("/api/esign/"))return handleEsign(req,res,url);
  if(url.startsWith("/api/auth/"))return handleAuth(req,res,url);
@@ -605,5 +605,7 @@ const server=http.createServer(async(req,res)=>{
   }
   const target=path.resolve(ROOT,rel);if(!new Set(["index.html","styles.css","app.js","delete-review.js","agents.js","buyer-matching.js","cash-flipper-intel.js","lead-lists.js","property-intel.js","fee-commission.html","fee-commission.js","buyer-portal.html","buyer-portal.js","anvil-ui.js"]).has(rel))return send(res,404,"Not found","text/plain; charset=utf-8");if(!target.startsWith(ROOT+path.sep)&&target!==ROOT)return send(res,403,"Forbidden","text/plain");fs.readFile(target,(err,data)=>{if(err)return send(res,404,"Not found","text/plain; charset=utf-8");send(res,200,data,MIME[path.extname(target)]||"application/octet-stream")});
 });
+const readinessTimer=setInterval(()=>verifyDatabaseRole().catch(()=>{}),60000);
+readinessTimer.unref?.();
 server.listen(PORT,"0.0.0.0",()=>{console.log("Owner Finance AI listening on "+PORT);verifyDatabaseRole()});
-process.on("SIGTERM",async()=>{server.close();if(automationWorkerStop)await automationWorkerStop();if(pool)await pool.end();process.exit(0)});
+process.on("SIGTERM",async()=>{clearInterval(readinessTimer);server.close();if(automationWorkerStop)await automationWorkerStop();if(pool)await pool.end();process.exit(0)});
