@@ -10,7 +10,7 @@ const STALE_RUNNING_MS = 10 * 60 * 1000;
 const RETRY_FAILED_MS = 15 * 60 * 1000;
 
 function parseQualificationChecklist(review, previous = []) {
-  const marker = String(review || "").match(/QUALIFICATION CHECKLIST JSON\\s*:\\s*(\\[[\\s\\S]*?\\])/i);
+  const marker = String(review || "").match(/QUALIFICATION CHECKLIST JSON\s*:\s*(\[[\s\S]*?\])/i);
   if (!marker) return Array.isArray(previous) ? previous : [];
   let parsed;
   try { parsed = JSON.parse(marker[1]); } catch { return Array.isArray(previous) ? previous : []; }
@@ -137,7 +137,7 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
         lead.aiScreening = { ...(lead.aiScreening || {}), status: "failed", error: String(error).slice(0, 300), completedAt: new Date().toISOString() };
       } else {
         const review = String(result.answer || "AI did not return a written screening.").slice(0, 6000);
-        const match = review.match(/ATTENTION PRIORITY\\s*:\\s*(high|medium|low)\\b/i);
+        const match = review.match(/ATTENTION PRIORITY\s*:\s*(high|medium|low)\b/i);
         lead.aiScreening = {
           status: "completed",
           priority: match ? match[1].toLowerCase() : "unknown",
@@ -255,7 +255,7 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
     });
     const data = await response.json().catch(()=>({}));
     if (!response.ok) throw new Error(data.error?.message || "AI deal underwriting failed.");
-    const answer = (data.output||[]).flatMap(x=>x.content||[]).filter(x=>x.type==="output_text").map(x=>x.text).join("\\n").trim();
+    const answer = (data.output||[]).flatMap(x=>x.content||[]).filter(x=>x.type==="output_text").map(x=>x.text).join("\n").trim();
     if (!answer) throw new Error("AI returned an empty underwriting review.");
     return { deal:d, answer };
   }
@@ -275,7 +275,7 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
         deal.rentcast = fresh.rentcast || deal.rentcast || null;
         deal.metrics = calculateMetrics(deal);
         deal.autoUnderwriting = {
-          status:"complete",completedAt:new Date().toISOString(),
+          status:result.rentcastStatus==="failed"?"partial":"complete",completedAt:new Date().toISOString(),
           rentcastStatus:result.rentcastStatus,aiStatus:"completed",
           aiReview:String(result.answer||"").slice(0,12000),
           sellerQualificationContext:sellerContext(job.seller),
@@ -345,7 +345,7 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
     });
     const data=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(data.error?.message||"OpenAI seller screening request failed.");
-    const answer=(data.output||[]).flatMap(x=>x.content||[]).filter(x=>x.type==="output_text").map(x=>x.text).join("\\n").trim();
+    const answer=(data.output||[]).flatMap(x=>x.content||[]).filter(x=>x.type==="output_text").map(x=>x.text).join("\n").trim();
     if(!answer)throw new Error("OpenAI returned an empty seller screening.");
     return {answer};
   }
