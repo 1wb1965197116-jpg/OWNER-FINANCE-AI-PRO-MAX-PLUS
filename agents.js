@@ -94,6 +94,45 @@
   if(editId){buyerProfiles=buyerProfiles.map(x=>x.id===editId?{...x,...b}:x)}else buyerProfiles.unshift(b);
   write(BUYERS_KEY,buyerProfiles);el("buyerProfileForm").reset();delete el("buyerProfileForm").dataset.editId;el("buyerProfileSave").textContent="Save buyer profile";el("agentBuyerFormStatus").textContent="Buyer profile saved locally. Details and opt-in must be independently verified.";renderBuyers();renderMatches();
  }
+ const FLOW_KEY="ofpmplus_auto_deal_flow_v1";
+ function renderAutoDealFlow(){
+  const host=el("autoDealFlowBoard");if(!host)return;
+  const rows=currentDeals().filter(d=>d.disposition);
+  if(!rows.length){host.className="empty";host.textContent="Newly underwritten deals will automatically appear here with buyer matches and a prepared deal package.";return}
+  host.className="crm-list";
+  host.innerHTML=rows.slice(0,30).map(d=>{
+   const f=d.disposition||{},matches=Array.isArray(f.matches)?f.matches:[];
+   return '<div class="crm-card"><div><b>'+esc(d.address||"Property address needed")+'</b><small>'+esc(f.status||"Preparing buyer matches")+' · '+esc(f.updatedAt?new Date(f.updatedAt).toLocaleString():"")+'</small><small>'+matches.length+' potential buyer matches · '+(f.packageReady?"Deal package prepared":"Package pending")+'</small><small>'+esc(f.summary||"AI is preparing disposition recommendations.")+'</small></div><div><span class="crm-flag">'+(f.aiStatus==="complete"?"AI package reviewed":f.aiStatus||"Queued")+'</span></div><div class="actions"><button class="textbtn" data-flow-view="'+esc(d.id)+'">View deal package</button></div><div class="span2 hidden" data-flow-detail="'+esc(d.id)+'"></div></div>';
+  }).join("");
+  host.querySelectorAll("[data-flow-view]").forEach(btn=>btn.onclick=()=>{
+   const d=currentDeals().find(x=>x.id===btn.dataset.flowView),f=d?.disposition;if(!d||!f)return;
+   const box=host.querySelector('[data-flow-detail="'+CSS.escape(d.id)+'"]');if(!box)return;
+   box.classList.toggle("hidden");
+   if(!box.classList.contains("hidden"))box.innerHTML='<p><b>AI disposition review</b></p><p>'+esc(f.aiReview||"Not available yet").replace(/\n/g,"<br>")+'</p><p><b>Buyer shortlist</b></p>'+(f.matches||[]).map(m=>'<p>'+esc(m.buyer)+' — '+esc(m.matchLabel)+' · '+esc(m.contactStatus)+' · '+esc(m.why.join(", "))+'</p>').join("")+'<p><b>Package facts</b></p><pre class="draft">'+esc(JSON.stringify(f.package,null,2))+'</pre><p class="notice">No buyer was contacted. This package is a draft. Buyer eligibility and contact permission must be verified, and you must approve any external communication.</p>';
+  });
+ }
+ async function autoPrepareDealFlow(d){
+  if(!d||!d.id||d.disposition?.status==="ready"||d.disposition?.status==="reviewing")return;
+  d.disposition={...(d.disposition||{}),status:"reviewing",startedAt:new Date().toISOString(),matches:[],packageReady:false,aiStatus:"running",summary:"Automatically matching this deal against saved buyer profiles."};
+  try{localStorage.setItem("ofpmplus_workspace_v1",JSON.stringify(currentDeals()))}catch{}
+  const packageFacts={property:d.address||"Not provided",askingPrice:d.asking||"Not provided",propertyType:d.propertyType||"Not provided",condition:d.condition||"Not provided",strategy:d.strategy||"Not provided",estimatedRent:d.rent||"Not provided",rentCastEstimate:d.rentcast?.rent?.rent||"Not available",estimatedValue:d.arv||"Not provided",repairs:d.repairs||"Not provided",financing:{downPayment:d.down||"Not provided",rate:d.rate||"Not provided",amortizationYears:d.years||"Not provided",balloon:d.balloon||"Not provided"},preliminaryMetrics:d.metrics||{},underwritingStatus:d.autoUnderwriting?.status||"unknown",source:d.intakeSource||d.source||"Not recorded",importantUnknowns:["Actual rent roll and leases","Property taxes, insurance, utilities, HOA and operating expenses","Inspection, title, liens and ownership authority","Verified buyer funding and final financing terms"]};
+  const ranked=buyerProfiles.map(b=>({b,m:matchScore?matchScore(b,d):{eligible:false,complete:false,score:0,why:[],unknown:["Matching module unavailable"],conflicts:[]}})).filter(x=>x.m.eligible).sort((a,b)=>Number(b.m.complete)-Number(a.m.complete)||b.m.score-a.m.score).slice(0,20);
+  d.disposition.matches=ranked.map(({b,m})=>({buyerId:b.id,buyer:b.company||b.name||"Buyer not named",email:b.email||"",phone:b.phone||"",matchScore:m.score,complete:m.complete,matchLabel:m.complete?"Criteria match":"Possible match — details missing",why:m.why||[],unknown:m.unknown||[],contactStatus:b.status==="Do not contact"||["No","Opted out"].includes(b.permission)?"Blocked — do not contact":b.status==="Active"&&b.permission==="Yes — documented opt-in"?"Eligible for owner-reviewed outreach":"Permission or buyer verification needed"}));
+  const eligible=ranked.filter(({b,m})=>m.complete&&b.status==="Active"&&b.permission==="Yes — documented opt-in");
+  d.disposition.package={...packageFacts,buyerMatches:d.disposition.matches.map(({buyer,email,matchLabel,matchScore,why,unknown,contactStatus})=>({buyer,email,matchLabel,matchScore,why,unknown,contactStatus})),proposedBuyerTerms:"Not generated until verified buyer requirements and owner-approved pricing are available."};
+  d.disposition.packageReady=true;
+  d.disposition.status="ready";
+  d.disposition.summary=ranked.length?ranked.length+" potential buyer matches found; "+eligible.length+" meet saved criteria, active status and documented opt-in. No buyer has been contacted.":"No compatible saved buyer profile yet. AI will identify buyer criteria gaps; add verified buyers to expand the shortlist.";
+  renderAutoDealFlow();
+  const prompt="You are the disposition and buyer-deal preparation AI for OWNER FINANCE AI PRO MAX PLUS. Prepare an internal buyer-facing deal package and disposition plan from these supplied facts. Do not invent or imply verified ownership, title, liens, leases, occupancy, comps, taxes, insurance, repairs, permits, zoning, financing approval, buyer funds or legal assignment rights. Clearly label RentCast estimates and seller/user supplied figures. Identify which facts must be verified before a buyer sees them. Recommend whether a cash, rental, owner-finance or other structure merits further review; do not fabricate buyer-specific terms. For each matched buyer, use only their recorded criteria and say if contact permission is missing. Return: 1) deal summary; 2) buyer fit and reasons; 3) key unknowns; 4) suggested nonbinding discussion structure with blanks where facts are missing; 5) exact next steps before sending. Do not contact anyone, send anything, make offers, sign, or move money. Owner approval is mandatory. Data: "+JSON.stringify({package:d.disposition.package,aiUnderwriting:d.autoUnderwriting?.aiReview||"",matches:d.disposition.matches});
+  try{const r=await fetch("/api/ai/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt})}),out=await r.json();if(!r.ok)throw new Error(out.error||"AI disposition review failed");d.disposition.aiReview=String(out.answer||"No review returned").slice(0,10000);d.disposition.aiStatus="complete"}
+  catch(err){d.disposition.aiStatus="partial";d.disposition.aiReview="AI disposition review unavailable: "+String(err.message||err).slice(0,300)}
+  d.disposition.status="ready";d.disposition.updatedAt=new Date().toISOString();d.disposition.summary=(d.disposition.summary||"")+" "+(d.disposition.aiStatus==="complete"?"AI prepared the internal disposition review.":"AI review needs retry.");
+  try{localStorage.setItem("ofpmplus_workspace_v1",JSON.stringify(currentDeals()))}catch{}
+  renderAutoDealFlow();
+ }
+ window.autoPrepareDealFlow=autoPrepareDealFlow;
+ window.addEventListener("ofpm:deal-underwritten",e=>{const d=currentDeals().find(x=>x.id===e.detail?.dealId);if(d)autoPrepareDealFlow(d)});
  function init(){
   if(!el("view-agents"))return;
   hydrateSettings();write(SETTINGS_KEY,settings);el("saveAgentSettings").addEventListener("click",saveSettings);
@@ -103,7 +142,10 @@
   el("agentMatchDeal").addEventListener("change",()=>{renderMatches();loadMatchDeal()});
   el("matchDealForm").addEventListener("submit",e=>{e.preventDefault();const d=currentDeals().find(x=>x.id===el("agentMatchDeal").value);if(!d){alert("Choose a saved property first.");return}for(const [id,key] of [["matchPropertyType","propertyType"],["matchCondition","condition"],["matchFinance","acceptedFinance"],["matchClosingDays","closingDays"]])d[key]=el(id).value;persist();renderMatches();alert("Property matching details saved locally.")});
   el("runAgentTeam").addEventListener("click",runAgentTeam);
+  window.addEventListener("ofpm:buyer-profiles-updated",renderMatches);
   renderBuyers();renderMatches();renderOutreach();
+  renderAutoDealFlow();
+  currentDeals().filter(d=>d.autoUnderwriting&&(d.autoUnderwriting.status==="complete"||d.autoUnderwriting.status==="partial")&&!d.disposition).forEach(d=>autoPrepareDealFlow(d));
   document.querySelectorAll('[data-view="agents"]').forEach(x=>x.addEventListener("click",()=>{setTimeout(()=>{renderMatches();renderBuyers();renderOutreach()},0)}));
  }
  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
