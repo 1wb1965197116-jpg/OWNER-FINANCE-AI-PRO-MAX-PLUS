@@ -44,7 +44,7 @@ test("buyer invitation and response stores use owner-scoped transactions",()=>{
   const read=server.slice(server.indexOf("async function readBuyerPortalStore"),server.indexOf("async function appendDealActivity"));
   assert.match(read,/await setUser\(c,ownerId\)/);
   assert.match(read,/buyer-portal:\"\+ownerId/);
-  assert.match(read,/workspace_records WHERE record_type='user_setting'/);
+  assert.match(read,/workspace_records WHERE user_id=\$1 AND record_type='user_setting'/);
   assert.match(read,/INSERT INTO workspace_records\(user_id,record_type,client_record_id/);
   assert.match(read,/\[ownerId,BUYER_PORTAL_KEY/);
 });
