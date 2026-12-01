@@ -6,6 +6,7 @@ const crypto=require("node:crypto");
 const {BUYER_KEY,saveMerged}=require("./buyer-cloud-merge");
 const {normalizeIncomingLead,isDuplicateLead}=require("./lead-ingest");
 const {findEligibleBuyer}=require("./buyer-eligibility");
+const {parseCookies,originOkay}=require("./request-security");
 const {promisify}=require("node:util");
 const {Pool}=require("pg");
 const PORT=Number(process.env.PORT||3000),ROOT=__dirname;
@@ -75,10 +76,10 @@ const attempts=new Map();
 function send(res,status,body,type="application/json; charset=utf-8",extra={}){res.writeHead(status,{...extra,"Content-Type":type,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'self'; form-action 'self'"});res.end(body)}
 function json(res,status,obj,extra={}){return send(res,status,JSON.stringify(obj),"application/json; charset=utf-8",extra)}
 function readBody(req,maxBytes=20000){return new Promise((resolve,reject)=>{let s="";req.on("data",c=>{s+=c;if(s.length>maxBytes){reject(new Error("Request too large"));req.destroy()}});req.on("end",()=>{try{resolve(JSON.parse(s||"{}"))}catch{reject(new Error("Invalid JSON"))}});req.on("error",reject)})}
-function parseCookies(req){const out={};for(const part of String(req.headers.cookie||"").split(";")){const i=part.indexOf("=");if(i>0)out[part.slice(0,i).trim()]=decodeURIComponent(part.slice(i+1).trim())}return out}
+
 function cookieOptions(req){const secure=process.env.NODE_ENV==="production"||req.headers["x-forwarded-proto"]==="https";return "Path=/; HttpOnly; SameSite=Strict; Max-Age=604800"+(secure?"; Secure":"")}
 function clearCookie(req){const secure=process.env.NODE_ENV==="production"||req.headers["x-forwarded-proto"]==="https";return "ofpm_session=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"+(secure?"; Secure":"")}
-function originOkay(req){const origin=req.headers.origin;if(!origin)return false;try{return new URL(origin).host===req.headers.host&&new URL(origin).protocol==="https:"||new URL(origin).host===req.headers.host&&new URL(origin).protocol==="http:"}catch{return false}}
+
 function rateLimit(req){const key=(req.socket.remoteAddress||"unknown")+"|"+String(req.url||"").split("?")[0],now=Date.now(),old=attempts.get(key)||[];const fresh=old.filter(t=>now-t<15*60*1000);if(fresh.length>=10){attempts.set(key,fresh);return false}fresh.push(now);attempts.set(key,fresh);if(attempts.size>5000)attempts.clear();return true}
 function dbUnavailable(res){return json(res,503,{error:"Secure accounts are not activated yet. Database provisioning and secret configuration are still pending; your local workspace remains available."})}
 async function tx(fn){const c=await pool.connect();try{await c.query("BEGIN");const out=await fn(c);await c.query("COMMIT");return out}catch(e){try{await c.query("ROLLBACK")}catch{}throw e}finally{c.release()}}
