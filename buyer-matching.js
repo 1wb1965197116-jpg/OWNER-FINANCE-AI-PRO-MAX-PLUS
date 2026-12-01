@@ -11,12 +11,12 @@
   zip:String(d.zipCode||d.zip||d.address||"").match(/\b\d{5}(?:-\d{4})?\b/)?.[0]||""
  });
  function locationMatch(b,d){
-  const states=tokens(b.states||b.markets),cities=tokens(b.cities),zips=tokens(b.zipCodes),p=locationParts(d);
+  const states=tokens([b.states,b.markets].filter(Boolean).join(",")),cities=tokens(b.cities),zips=tokens(b.zipCodes),p=locationParts(d);
   if([...states,...cities,...zips].some(x=>/^(nationwide|all states|united states|usa|us)$/.test(x)))return {known:true,fit:true,reason:"Nationwide target market fits"};
   const configured=states.length+cities.length+zips.length;
   if(!configured)return {known:false,fit:true,reason:"Buyer target market not recorded"};
   const stateAliases={"new jersey":"nj","new york":"ny","pennsylvania":"pa","california":"ca","florida":"fl","texas":"tx"};
-  const stateFit=states.some(x=>p.state.includes(x)||(stateAliases[x]&&p.state.includes(stateAliases[x]))||(stateAliases[norm(d.state)]&&x===stateAliases[norm(d.state)]));
+  const stateFit=states.some(x=>x.length===2?(" "+p.state+" ").includes(" "+x+" "):p.state.includes(x)||(stateAliases[x]&&(" "+p.state+" ").includes(" "+stateAliases[x]+" "))||(stateAliases[norm(d.state)]&&x===stateAliases[norm(d.state)]));
   const cityFit=cities.some(x=>p.city.includes(x)||p.county.includes(x));
   const zipFit=!!p.zip&&zips.some(x=>x.replace(/[^0-9]/g,"").slice(0,5)===p.zip.slice(0,5));
   const fit=stateFit||cityFit||zipFit;
