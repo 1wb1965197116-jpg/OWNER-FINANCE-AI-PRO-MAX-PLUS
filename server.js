@@ -240,7 +240,7 @@ async function appendDealActivity(c,ownerId,dealId,event){
  if(!deal.activityHistory.some(x=>x.id===event.id)){deal.activityHistory.push(event);deal.activityHistory=deal.activityHistory.slice(-200)}
  const enc=encryptWorkspace(list);
  await c.query("UPDATE workspace_records SET nonce=$1,auth_tag=$2,ciphertext=$3,updated_at=now() WHERE record_type='user_setting' AND client_record_id=$4",[enc.nonce,enc.authTag,enc.ciphertext,"ofpmplus_workspace_v1"]);
- await c.query("INSERT INTO audit_events(user_id,event_type,record_type,record_id) VALUES($1,$2,'user_setting',$3)",[ownerId,event.type,"ofpmplus_workspace_v1"]);
+ await c.query("INSERT INTO audit_events(user_id,event_type,record_type,record_id) VALUES($1,'record_updated','user_setting',$2)",[ownerId,event.type+":ofpmplus_workspace_v1"]);
  return true;
 }
 async function handleBuyerPortal(req,res,url){
