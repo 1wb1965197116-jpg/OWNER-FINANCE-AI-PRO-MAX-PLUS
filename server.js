@@ -128,7 +128,7 @@ async function handleWorkspaceEvidence(req,res,user){
     const evidence=er.rows.map(x=>decryptWorkspace(x)).filter(x=>x?.sellerLeadId===sellerLeadId);
     const rr=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='diligence' AND client_record_id LIKE $2",[user.id,"seller-evidence-review:%"]);
     const reviews=rr.rows.map(x=>decryptWorkspace(x)).filter(x=>x?.sellerLeadId===sellerLeadId);
-    return {evidence:evidence.map(x=>({id:x.id,itemKey:x.itemKey,fileName:x.fileName,type:x.type})),reviews:reviews.map(x=>({evidenceId:x.evidenceId,itemKey:x.itemKey,documentName:x.documentName,format:x.format,review:x.review})),checklist:(lead.aiScreening?.qualificationChecklist||[]).map(x=>({key:x.key,item:x.item,status:x.status,ownerNote:x.ownerNote||""}))};
+    return {evidence:evidence.map(x=>({id:x.id,itemKey:x.itemKey,fileName:x.fileName,type:x.type})),reviews:reviews.map(x=>({evidenceId:x.evidenceId,itemKey:x.itemKey,documentName:x.documentName,format:x.format,ocr:Boolean(x.ocr),pages:x.pages||null,reviewedPages:x.reviewedPages||null,review:x.review})),checklist:(lead.aiScreening?.qualificationChecklist||[]).map(x=>({key:x.key,item:x.item,status:x.status,ownerNote:x.ownerNote||""}))};
    });
    const reviewed=new Set(src.reviews.map(x=>x.evidenceId));
    const unreviewed=src.evidence.filter(x=>!reviewed.has(x.id)).map(x=>({fileName:x.fileName,itemKey:x.itemKey,type:x.type,reason:/image/.test(x.type)?"Image OCR has not been run yet.":"No saved AI review."}));
