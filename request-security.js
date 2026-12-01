@@ -27,7 +27,7 @@ function originOkay(req, env = process.env) {
     if (parsed.host !== requestHost || parsed.username || parsed.password) return false;
     const production = env.NODE_ENV === "production";
     const forwardedProtocol = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
-    if (production) return parsed.protocol === "https:" && forwardedProtocol === "https:";
+    if (production) return parsed.protocol === "https:" && forwardedProtocol === "https";
     return parsed.protocol === "https:" || parsed.protocol === "http:";
   } catch {
     return false;
