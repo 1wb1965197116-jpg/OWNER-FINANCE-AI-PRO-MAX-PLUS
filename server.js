@@ -591,7 +591,7 @@ const server=http.createServer(async(req,res)=>{
   }catch(e){return json(res,e.name==="TimeoutError"?504:502,{error:e.name==="TimeoutError"?"RentCast estimate request timed out. Try again.":e.message||"Unable to retrieve RentCast estimates."})}
  }
  if(req.method!=="GET"&&req.method!=="HEAD")return json(res,405,{error:"Method not allowed"});
-  const pathname=decodeURIComponent(url),rel=pathname==="/ "||pathname==="/"? "index.html":pathname.replace(/^\\/+/, "");
+  const pathname=decodeURIComponent(url),rel=pathname==="/ "||pathname==="/"? "index.html":pathname.replace(/^\/+/, "");
   if(rel==="vendor/pdfjs/pdf.mjs"||rel==="vendor/pdfjs/pdf.worker.mjs"){
    const vendorFile=rel.endsWith("pdf.worker.mjs")?"pdf.worker.mjs":"pdf.mjs",vendorPath=path.join(ROOT,"node_modules","pdfjs-dist","build",vendorFile);
    return fs.readFile(vendorPath,(err,data)=>{if(err)return send(res,404,"PDF renderer unavailable","text/plain; charset=utf-8");send(res,200,data,"text/javascript; charset=utf-8",{"Cache-Control":"public, max-age=3600"})});
