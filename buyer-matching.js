@@ -51,7 +51,7 @@
   else why.push("Asking price within buyer range");
   const bt=norm(b.propertyTypes),dt=norm(d.propertyType);
   if(!bt||!dt)unknown.push("Property type not fully recorded");
-  else if(bt==="all"||bt===dt||(units[bt]&&units[dt]&&units[dt]<=units[bt]+1)||(bt==="multifamily"&&units[dt]>=2))why.push("Property type fits");
+  else if(bt==="all"||bt===dt||(bt==="multifamily"&&(units[dt]>=2||dt==="multifamily"))||(bt==="six family or larger"&&(units[dt]>=6||dt==="multifamily"))||(units[bt]&&units[dt]&&units[bt]<6&&units[dt]<=units[bt]+1))why.push("Property type fits");
   else conflicts.push("Property type does not fit");
   const br=norm(b.rehabTolerance),dr=norm(d.condition);
   if(!br||!dr)unknown.push("Rehab tolerance not fully recorded");
