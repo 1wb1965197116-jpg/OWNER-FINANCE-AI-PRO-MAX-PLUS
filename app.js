@@ -431,11 +431,41 @@ function parseSellerQualificationChecklist(review,previous=[]){
   return {key,item,whyItMatters:String(x.whyItMatters||"").trim().slice(0,400),suggestedQuestion:String(x.suggestedQuestion||"").trim().slice(0,400),evidenceToRequest:String(x.evidenceToRequest||"").trim().slice(0,400),status:old.status==="verified"?"verified":"needs_review",verifiedAt:old.status==="verified"?old.verifiedAt||"":"",verifiedBy:old.status==="verified"?"owner":"",ownerNote:String(old.ownerNote||"").slice(0,500)};
  }).filter(Boolean);
 }
+async function refreshSellerEvidenceFromCloud(s,item){
+ const data=await cloudApi("/api/workspace/evidence?sellerLeadId="+encodeURIComponent(s.id));
+ const cloud=(Array.isArray(data.evidence)?data.evidence:[]).filter(x=>x.itemKey===item.key);
+ const local=Array.isArray(item.evidence)?item.evidence:[];
+ const byId=new Map(local.map(x=>[String(x.id),x]));
+ for(const ev of cloud)byId.set(String(ev.id),{...ev,storage:"cloud"});
+ item.evidence=[...byId.values()];
+ saveStore(CRMKEY,sellerLeads);renderSellerCRM();
+}
+async function uploadSellerEvidenceToCloud(s,item,ev){
+ if(!ev?.dataUrl)return;
+ const saved=await cloudApi("/api/workspace/evidence",{method:"POST",body:JSON.stringify({sellerLeadId:s.id,itemKey:item.key,fileName:ev.name,mimeType:ev.type,dataUrl:ev.dataUrl})});
+ const next={...saved.evidence,storage:"cloud"};
+ item.evidence=(Array.isArray(item.evidence)?item.evidence:[]).map(x=>x.id===ev.id?next:x);
+ saveStore(CRMKEY,sellerLeads);renderSellerCRM();
+}
+async function downloadSellerEvidence(s,ev){
+ let dataUrl=ev.dataUrl;
+ if(ev.storage==="cloud"||!dataUrl){
+  const d=await cloudApi("/api/workspace/evidence/"+encodeURIComponent(ev.id));
+  dataUrl=d.evidence.dataUrl;
+ }
+ const match=String(dataUrl||"").match(/^data:([^;]+);base64,([A-Za-z0-9+/]+={0,2})$/);
+ if(!match)throw new Error("The evidence file data is invalid.");
+ const raw=atob(match[2]),bytes=new Uint8Array(raw.length);
+ for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+ const blob=new Blob([bytes],{type:match[1]}),href=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=href;a.download=String(ev.fileName||ev.name||"evidence").replace(/[\\x00-\\x1f\\x7f]/g,"").slice(0,140)||"evidence";
+ document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),60000);
+}
 function renderSellerQualificationChecklist(s){
  const items=Array.isArray(s.aiScreening?.qualificationChecklist)?s.aiScreening.qualificationChecklist:[];
  if(!items.length)return '<div class="notice"><b>Seller qualification checklist</b><p>No structured missing-information checklist was returned. Review the AI unknowns above and re-screen if needed.</p></div>';
  const evidenceCount=items.reduce((n,x)=>n+(Array.isArray(x.evidence)?x.evidence.length:0),0);
- return '<div class="notice"><b>Seller qualification checklist · '+items.filter(x=>x.status==="verified").length+'/'+items.length+' owner-verified · '+evidenceCount+' evidence files</b><p>AI suggestions are not facts. Only check an item after you independently confirm it. Checking an item records your manual verification; it does not contact the seller. Uploading a file does not mean its contents have been authenticated or verified.</p>'+items.map((x,i)=>'<div class="crm-qualification"><label><input type="checkbox" data-seller-qualification="'+esc(s.id)+'" data-qualification-index="'+i+'" '+(x.status==="verified"?"checked":"")+'><b>'+esc(x.item)+'</b></label><small>Why it matters: '+esc(x.whyItMatters||"Not specified")+'</small><small>Suggested question: '+esc(x.suggestedQuestion||"Confirm this directly")+'</small><small>Evidence to request: '+esc(x.evidenceToRequest||"Appropriate supporting documentation")+'</small><small>Status: '+(x.status==="verified"?"Owner verified "+esc(dateLabel(x.verifiedAt)):"Needs owner verification")+'</small><label>Owner verification note<textarea data-seller-qualification-note="'+esc(s.id)+'" data-qualification-index="'+i+'" rows="2" maxlength="500">'+esc(x.ownerNote||"")+'</textarea></label><div class="crm-evidence"><b>Supporting documents ('+(Array.isArray(x.evidence)?x.evidence.length:0)+')</b><input type="file" data-seller-evidence="'+esc(s.id)+'" data-qualification-index="'+i+'" accept=".pdf,.png,.jpg,.jpeg,.txt,application/pdf,image/png,image/jpeg,text/plain"><small>PDF, JPG, PNG or TXT · max 300 KB each · max 4 files per seller lead. Files stay on this device until you manually upload your encrypted workspace in Settings.</small>'+((Array.isArray(x.evidence)?x.evidence:[]).map((ev,j)=>'<div class="crm-evidence-file"><a href="'+esc(ev.dataUrl||"")+'" download="'+esc(ev.name||"evidence")+'">'+esc(ev.name||"Evidence file")+'</a><small>'+Math.ceil((Number(ev.size)||0)/1024)+' KB · added '+esc(dateLabel(ev.addedAt))+' · Uploaded, not independently verified</small><button type="button" class="secondary" data-seller-evidence-delete="'+esc(s.id)+'" data-qualification-index="'+i+'" data-evidence-index="'+j+'">Remove file</button></div>').join(""))+'</div></div>').join("")+'</div>';
+ return '<div class="notice"><b>Seller qualification checklist · '+items.filter(x=>x.status==="verified").length+'/'+items.length+' owner-verified · '+evidenceCount+' evidence files</b><p>AI suggestions are not facts. Only check an item after you independently confirm it. Checking an item records your manual verification; it does not contact the seller. Uploaded documents are not automatically authenticated or verified.</p>'+items.map((x,i)=>'<div class="crm-qualification"><label><input type="checkbox" data-seller-qualification="'+esc(s.id)+'" data-qualification-index="'+i+'" '+(x.status==="verified"?"checked":"")+'><b>'+esc(x.item)+'</b></label><small>Why it matters: '+esc(x.whyItMatters||"Not specified")+'</small><small>Suggested question: '+esc(x.suggestedQuestion||"Confirm this directly")+'</small><small>Evidence to request: '+esc(x.evidenceToRequest||"Appropriate supporting documentation")+'</small><small>Status: '+(x.status==="verified"?"Owner verified "+esc(dateLabel(x.verifiedAt)):"Needs owner verification")+'</small><label>Owner verification note<textarea data-seller-qualification-note="'+esc(s.id)+'" data-qualification-index="'+i+'" rows="2" maxlength="500">'+esc(x.ownerNote||"")+'</textarea></label><div class="crm-evidence"><b>Supporting documents ('+(Array.isArray(x.evidence)?x.evidence.length:0)+')</b><button type="button" class="secondary" data-seller-evidence-refresh="'+esc(s.id)+'" data-qualification-index="'+i+'">Refresh cloud documents</button><input type="file" data-seller-evidence="'+esc(s.id)+'" data-qualification-index="'+i+'" accept=".pdf,.png,.jpg,.jpeg,.txt,application/pdf,image/png,image/jpeg,text/plain"><small>PDF, JPG, PNG or TXT · max 300 KB each · max 4 files per seller lead · max 1.2 MB total. New files are saved to encrypted cloud storage when signed in; otherwise they remain on this device only.</small>'+((Array.isArray(x.evidence)?x.evidence:[]).map((ev,j)=>'<div class="crm-evidence-file"><b>'+esc(ev.fileName||ev.name||"Evidence file")+'</b><small>'+Math.ceil((Number(ev.size)||0)/1024)+' KB · '+(ev.storage==="cloud"?"Encrypted cloud storage":"This device only — not yet uploaded")+' · added '+esc(dateLabel(ev.addedAt))+' · Not independently verified</small><button type="button" class="secondary" data-seller-evidence-open="'+esc(s.id)+'" data-qualification-index="'+i+'" data-evidence-index="'+j+'">Download file</button>'+(ev.dataUrl&&ev.storage!=="cloud"?'<button type="button" class="secondary" data-seller-evidence-upload-cloud="'+esc(s.id)+'" data-qualification-index="'+i+'" data-evidence-index="'+j+'">Upload to encrypted cloud</button>':"")+'<button type="button" class="secondary" data-seller-evidence-delete="'+esc(s.id)+'" data-qualification-index="'+i+'" data-evidence-index="'+j+'">Remove file</button></div>').join(""))+'</div></div>').join("")+'</div>';
 }
 function queueAutoSellerScreen(s){
  if(!s||!s.id||["queued","running","completed"].includes(s.aiScreening?.status))return;
@@ -470,12 +500,39 @@ function renderSellerCRM(){
   if(!allowed.includes(file.type)||file.size>300*1024){alert("Choose a PDF, JPG, PNG or TXT file no larger than 300 KB.");el.value="";return}
   const all=s.aiScreening.qualificationChecklist.reduce((n,x)=>n+(Array.isArray(x.evidence)?x.evidence.length:0),0);
   const bytes=s.aiScreening.qualificationChecklist.reduce((n,x)=>n+(Array.isArray(x.evidence)?x.evidence.reduce((m,v)=>m+(Number(v.size)||0),0):0),0);
-  if(all>=4||bytes+file.size>1200*1024){alert("This seller lead is limited to 4 evidence files and 1.2 MB total. Remove a file before adding another.");el.value="";return}
+  if(all>=4||bytes+file.size>1200*1024){alert("This seller lead is limited to 4 evidence files and 1.2 MB total. Refresh cloud documents if files were uploaded on another device.");el.value="";return}
   item.evidence=Array.isArray(item.evidence)?item.evidence:[];
   if(item.evidence.length>=4){alert("This checklist item already has 4 files. Remove one before adding another.");el.value="";return}
-  const reader=new FileReader();reader.onload=()=>{const dataUrl=String(reader.result||"");if(!dataUrl.startsWith("data:"+file.type+";base64,")){alert("The selected file could not be read safely.");el.value="";return}item.evidence.push({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),name:String(file.name||"evidence").replace(/[\\x00-\\x1f\\x7f]/g,"").slice(0,140),type:file.type,size:file.size,addedAt:new Date().toISOString(),dataUrl});saveStore(CRMKEY,sellerLeads);renderSellerCRM()};reader.onerror=()=>alert("The selected file could not be read.");reader.readAsDataURL(file);
+  const reader=new FileReader();reader.onload=async()=>{
+   const dataUrl=String(reader.result||"");if(!dataUrl.startsWith("data:"+file.type+";base64,")){alert("The selected file could not be read safely.");el.value="";return}
+   const local={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),name:String(file.name||"evidence").replace(/[\\x00-\\x1f\\x7f]/g,"").slice(0,140),type:file.type,size:file.size,addedAt:new Date().toISOString(),dataUrl,storage:"local"};
+   try{
+    const saved=await cloudApi("/api/workspace/evidence",{method:"POST",body:JSON.stringify({sellerLeadId:s.id,itemKey:item.key,fileName:local.name,mimeType:local.type,dataUrl})});
+    item.evidence.push({...saved.evidence,storage:"cloud"});saveStore(CRMKEY,sellerLeads);renderSellerCRM();
+   }catch(e){
+    if([400,409].includes(e.status)){alert(e.message);return}
+    item.evidence.push(local);saveStore(CRMKEY,sellerLeads);renderSellerCRM();alert("Cloud storage is not available right now. The file was saved on this device only. Sign in and use Upload to encrypted cloud when ready.");
+   }
+  };reader.onerror=()=>alert("The selected file could not be read.");reader.readAsDataURL(file);
  });
- q.querySelectorAll("[data-seller-evidence-delete]").forEach(el=>el.onclick=()=>{const s=sellerLeads.find(x=>x.id===el.dataset.sellerEvidenceDelete),item=s?.aiScreening?.qualificationChecklist?.[Number(el.dataset.qualificationIndex)];if(!item||!confirm("Remove this evidence file from this seller checklist item?"))return;item.evidence=(Array.isArray(item.evidence)?item.evidence:[]).filter((_,i)=>i!==Number(el.dataset.evidenceIndex));saveStore(CRMKEY,sellerLeads);renderSellerCRM()});
+ q.querySelectorAll("[data-seller-evidence-refresh]").forEach(el=>el.onclick=async()=>{
+  const s=sellerLeads.find(x=>x.id===el.dataset.sellerEvidenceRefresh),item=s?.aiScreening?.qualificationChecklist?.[Number(el.dataset.qualificationIndex)];if(!s||!item)return;
+  try{await refreshSellerEvidenceFromCloud(s,item)}catch(e){alert("Cloud evidence could not be refreshed: "+e.message)}
+ });
+ q.querySelectorAll("[data-seller-evidence-upload-cloud]").forEach(el=>el.onclick=async()=>{
+  const s=sellerLeads.find(x=>x.id===el.dataset.sellerEvidenceUploadCloud),item=s?.aiScreening?.qualificationChecklist?.[Number(el.dataset.qualificationIndex)],ev=item?.evidence?.[Number(el.dataset.evidenceIndex)];if(!s||!item||!ev)return;
+  try{await uploadSellerEvidenceToCloud(s,item,ev)}catch(e){alert("Upload failed. The local copy was kept: "+e.message)}
+ });
+ q.querySelectorAll("[data-seller-evidence-open]").forEach(el=>el.onclick=async()=>{
+  const s=sellerLeads.find(x=>x.id===el.dataset.sellerEvidenceOpen),ev=s?.aiScreening?.qualificationChecklist?.[Number(el.dataset.qualificationIndex)]?.evidence?.[Number(el.dataset.evidenceIndex)];if(!s||!ev)return;
+  try{await downloadSellerEvidence(s,ev)}catch(e){alert("The evidence file could not be downloaded: "+e.message)}
+ });
+ q.querySelectorAll("[data-seller-evidence-delete]").forEach(el=>el.onclick=async()=>{
+  const s=sellerLeads.find(x=>x.id===el.dataset.sellerEvidenceDelete),item=s?.aiScreening?.qualificationChecklist?.[Number(el.dataset.qualificationIndex)];if(!item||!confirm("Remove this evidence file from this seller checklist item?"))return;
+  const ev=item.evidence?.[Number(el.dataset.evidenceIndex)];if(!ev)return;
+  if(ev.storage==="cloud"){try{await cloudApi("/api/workspace/evidence/"+encodeURIComponent(ev.id),{method:"DELETE"})}catch(e){alert("Cloud file was not removed: "+e.message);return}}
+  item.evidence=(Array.isArray(item.evidence)?item.evidence:[]).filter((_,i)=>i!==Number(el.dataset.evidenceIndex));saveStore(CRMKEY,sellerLeads);renderSellerCRM();
+ });
  q.querySelectorAll("[data-seller-screen]").forEach(b=>b.onclick=()=>screenSellerLead(b.dataset.sellerScreen,b));
  q.querySelectorAll("[data-seller-convert]").forEach(b=>b.onclick=()=>convertSellerToDeal(b.dataset.sellerConvert));
  q.querySelectorAll("[data-seller-log]").forEach(b=>b.onclick=()=>{sel.value=b.dataset.sellerLog;renderSellerHistory()});
@@ -614,7 +671,7 @@ const savedSig=savedTypedSignature();if(savedSig)document.getElementById("signat
 
 
 /* Secure account and encrypted cloud transfer controls. */
-async function cloudApi(url,options={}){const response=await fetch(url,{...options,credentials:"same-origin",headers:{"Content-Type":"application/json",...(options.headers||{})}});let data={};try{data=await response.json()}catch{}if(!response.ok)throw new Error(data.error||"Cloud request failed.");return data}
+async function cloudApi(url,options={}){const response=await fetch(url,{...options,credentials:"same-origin",headers:{"Content-Type":"application/json",...(options.headers||{})}});let data={};try{data=await response.json()}catch{}if(!response.ok){const error=new Error(data.error||"Cloud request failed.");error.status=response.status;throw error}return data}
 function cloudLocalRecords(){const records=[];for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key==="ofpmplus_workspace_v1"||key.startsWith("ofpmplus_")){try{records.push({key,value:JSON.parse(localStorage.getItem(key))})}catch{throw new Error("Could not read local record "+key)}}}return records}
 function cloudSetStatus(msg,isError=false){const el=document.getElementById("cloudSyncStatus");if(el){el.textContent=msg;el.classList.toggle("vault-error",isError)}}
 const dbProvisionPanel=document.getElementById("dbProvisionPanel");
