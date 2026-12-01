@@ -112,6 +112,8 @@
   if(b.minBudget&&b.maxBudget&&Number(b.minBudget)>Number(b.maxBudget)){el("agentBuyerFormStatus").textContent="Minimum budget cannot exceed maximum budget.";return}
   if(editId){buyerProfiles=buyerProfiles.map(x=>x.id===editId?{...x,...b}:x)}else buyerProfiles.unshift(b);
   write(BUYERS_KEY,buyerProfiles);el("buyerProfileForm").reset();delete el("buyerProfileForm").dataset.editId;el("buyerProfileSave").textContent="Save buyer profile";el("agentBuyerFormStatus").textContent="Buyer profile saved locally. Details and opt-in must be independently verified.";renderBuyers();renderMatches();
+  try{window.dispatchEvent(new CustomEvent("ofpm:buyer-profiles-updated"))}catch{}
+  currentDeals().filter(d=>["complete","partial"].includes(d.autoUnderwriting?.status)).forEach(d=>autoPrepareDealFlow(d,true));
  }
  const FLOW_KEY="ofpmplus_auto_deal_flow_v1";
  function renderAutoDealFlow(){
@@ -157,9 +159,11 @@
    });
   }catch(e){host.className="empty";host.textContent=e.message+" Secure cloud storage and owner sign-in are required."}
  }
- async function autoPrepareDealFlow(d){
-  if(!d||!d.id||d.disposition?.status==="ready"||d.disposition?.status==="reviewing")return;
-  d.disposition={...(d.disposition||{}),status:"reviewing",startedAt:new Date().toISOString(),matches:[],packageReady:false,aiStatus:"running",summary:"Automatically matching this deal against saved buyer profiles."};
+ async function autoPrepareDealFlow(d,force=false){
+  const underwritingCompletedAt=d?.autoUnderwriting?.completedAt||"";
+  if(!d||!d.id||d.disposition?.status==="reviewing")return;
+  if(d.disposition?.status==="ready"&&d.disposition.underwritingCompletedAt===underwritingCompletedAt&&!force)return;
+  d.disposition={...(d.disposition||{}),status:"reviewing",underwritingCompletedAt,startedAt:new Date().toISOString(),matches:[],packageReady:false,aiStatus:"running",summary:"Automatically matching this deal against saved buyer profiles."};
   try{localStorage.setItem("ofpmplus_workspace_v1",JSON.stringify(currentDeals()))}catch{}
   const packageFacts={property:d.address||"Not provided",askingPrice:d.asking||"Not provided",propertyType:d.propertyType||"Not provided",condition:d.condition||"Not provided",strategy:d.strategy||"Not provided",estimatedRent:d.rent||"Not provided",rentCastEstimate:d.rentcast?.rent?.rent||"Not available",estimatedValue:d.arv||"Not provided",repairs:d.repairs||"Not provided",financing:{downPayment:d.down||"Not provided",rate:d.rate||"Not provided",amortizationYears:d.years||"Not provided",balloon:d.balloon||"Not provided"},preliminaryMetrics:d.metrics||{},underwritingStatus:d.autoUnderwriting?.status||"unknown",source:d.intakeSource||d.source||"Not recorded",importantUnknowns:["Actual rent roll and leases","Property taxes, insurance, utilities, HOA and operating expenses","Inspection, title, liens and ownership authority","Verified buyer funding and final financing terms"]};
   const ranked=buyerProfiles.map(b=>({b,m:matchScore?matchScore(b,d):{eligible:false,complete:false,score:0,why:[],unknown:["Matching module unavailable"],conflicts:[]}})).filter(x=>x.m.eligible).sort((a,b)=>Number(b.m.complete)-Number(a.m.complete)||b.m.score-a.m.score).slice(0,20);
