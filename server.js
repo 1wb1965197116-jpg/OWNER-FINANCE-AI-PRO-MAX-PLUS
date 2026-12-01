@@ -217,6 +217,20 @@ function signBuyerPortal(payload){const encoded=Buffer.from(JSON.stringify(paylo
 function verifyBuyerPortal(token){try{if(!workspaceKey()||typeof token!=="string"||token.length>1800)return null;const parts=token.split(".");if(parts.length!==2)return null;const expected=crypto.createHmac("sha256",workspaceKey()).update("buyer-portal:"+parts[0]).digest();const supplied=Buffer.from(parts[1],"base64url");if(supplied.length!==expected.length||!crypto.timingSafeEqual(supplied,expected))return null;const p=JSON.parse(Buffer.from(parts[0],"base64url").toString("utf8"));if(!/^[0-9a-f-]{36}$/i.test(p.o)||!/^[0-9a-f-]{36}$/i.test(p.i)||!/^[0-9a-f]{64}$/.test(p.n))return null;return p}catch{return null}}
 async function readBuyerPortalStore(c,ownerId){await setUser(c,ownerId);const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE record_type='user_setting' AND client_record_id=$1 LIMIT 1",[BUYER_PORTAL_KEY]);return q.rowCount?decryptWorkspace(q.rows[0]):[]}
 async function writeBuyerPortalStore(c,ownerId,items){const enc=encryptWorkspace(items);const q=await c.query("INSERT INTO workspace_records(user_id,record_type,client_record_id,schema_version,encryption_key_version,nonce,auth_tag,ciphertext,safe_metadata) VALUES($1,'user_setting',$2,1,1,$3,$4,$5,'{}'::jsonb) ON CONFLICT(user_id,record_type,client_record_id) DO UPDATE SET nonce=EXCLUDED.nonce,auth_tag=EXCLUDED.auth_tag,ciphertext=EXCLUDED.ciphertext,updated_at=now() RETURNING id",[ownerId,BUYER_PORTAL_KEY,enc.nonce,enc.authTag,enc.ciphertext]);await c.query("INSERT INTO audit_events(user_id,event_type,record_type,record_id) VALUES($1,'record_updated','user_setting',$2)",[ownerId,"buyer_portal_invites"]);return q.rows[0].id}
+async function appendDealActivity(c,ownerId,dealId,event){
+ if(!dealId)return false;
+ await setUser(c,ownerId);
+ const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE record_type='user_setting' AND client_record_id=$1 LIMIT 1",["ofpmplus_workspace_v1"]);
+ if(!q.rowCount)return false;
+ const list=decryptWorkspace(q.rows[0]);if(!Array.isArray(list))return false;
+ const deal=list.find(x=>String(x.id)===String(dealId));if(!deal)return false;
+ deal.activityHistory=Array.isArray(deal.activityHistory)?deal.activityHistory:[];
+ if(!deal.activityHistory.some(x=>x.id===event.id)){deal.activityHistory.push(event);deal.activityHistory=deal.activityHistory.slice(-200)}
+ const enc=encryptWorkspace(list);
+ await c.query("UPDATE workspace_records SET nonce=$1,auth_tag=$2,ciphertext=$3,updated_at=now() WHERE record_type='user_setting' AND client_record_id=$4",[enc.nonce,enc.authTag,enc.ciphertext,"ofpmplus_workspace_v1"]);
+ await c.query("INSERT INTO audit_events(user_id,event_type,record_type,record_id) VALUES($1,$2,'user_setting',$3)",[ownerId,event.type,"ofpmplus_workspace_v1"]);
+ return true;
+}
 async function handleBuyerPortal(req,res,url){
  if(!pool||!dbReady||!workspaceKey())return dbUnavailable(res);
  if(!rateLimit(req))return json(res,429,{error:"Too many buyer-portal requests. Try again later."});
@@ -230,7 +244,7 @@ async function handleBuyerPortal(req,res,url){
   const token=String(body.token||""),choice=String(body.choice||""),notes=String(body.notes||"").trim(),p=verifyBuyerPortal(token);
   if(!p)return json(res,404,{error:"This private buyer link is invalid or has been revoked."});
   if(!["interested","declined","questions"].includes(choice)||notes.length>1500)return json(res,400,{error:"Choose an available response and keep notes under 1,500 characters."});
-  try{await tx(async c=>{const items=await readBuyerPortalStore(c,p.o),item=items.find(x=>x.id===p.i&&x.tokenHash===crypto.createHash("sha256").update(token).digest("hex")&&!x.revokedAt);if(!item)throw Object.assign(new Error("This private buyer link has been revoked."),{status:404});item.responses=Array.isArray(item.responses)?item.responses:[];item.responses.push({choice,notes,submittedAt:new Date().toISOString()});item.responses=item.responses.slice(-10);await writeBuyerPortalStore(c,p.o,items)});return json(res,200,{ok:true,message:"Your response was recorded. The property owner can review it in the app. This is a non-binding expression of interest only; no offer or agreement was made."})}catch(e){return json(res,e.status||503,{error:e.status?e.message:"Your response could not be saved. Please try again."})}
+  try{await tx(async c=>{const items=await readBuyerPortalStore(c,p.o),item=items.find(x=>x.id===p.i&&x.tokenHash===crypto.createHash("sha256").update(token).digest("hex")&&!x.revokedAt);if(!item)throw Object.assign(new Error("This private buyer link has been revoked."),{status:404});item.responses=Array.isArray(item.responses)?item.responses:[];const response={choice,notes,submittedAt:new Date().toISOString()};item.responses.push(response);item.responses=item.responses.slice(-10);await writeBuyerPortalStore(c,p.o,items);await appendDealActivity(c,p.o,item.dealId,{id:"buyer-response:"+item.id+":"+response.submittedAt,type:"buyer_response_received",at:response.submittedAt,buyerName:item.buyerName,response:choice,notes})});return json(res,200,{ok:true,message:"Your response was recorded. The property owner can review it in the app. This is a non-binding expression of interest only; no offer or agreement was made."})}catch(e){return json(res,e.status||503,{error:e.status?e.message:"Your response could not be saved. Please try again."})}
  }
  const user=await currentSession(req).catch(()=>null);if(!user)return json(res,401,{error:"Sign in to manage buyer invitations."});
  if(req.method==="GET"&&url==="/api/buyer-portal/invites"){
@@ -258,15 +272,16 @@ async function handleBuyerPortal(req,res,url){
     if(item.revokedAt)throw Object.assign(new Error("This buyer link has been revoked."),{status:409});
     const latest=item.responses?.slice(-1)[0];
     if(!latest)throw Object.assign(new Error("There is no buyer response to review yet."),{status:409});
-    item.ownerReview={decision,notes,reviewedAt:new Date().toISOString(),buyerResponseAt:latest.submittedAt||null};
+    const reviewedAt=new Date().toISOString();item.ownerReview={decision,notes,reviewedAt,buyerResponseAt:latest.submittedAt||null};
     item.reviewHistory=Array.isArray(item.reviewHistory)?item.reviewHistory:[];
     item.reviewHistory.push(item.ownerReview);
     item.reviewHistory=item.reviewHistory.slice(-20);
     await writeBuyerPortalStore(c,user.id,items);
-    return item.ownerReview;
+    const linkedToDeal=await appendDealActivity(c,user.id,item.dealId,{id:"buyer-review:"+item.id+":"+reviewedAt,type:"buyer_response_reviewed",at:reviewedAt,buyerName:item.buyerName,response:latest.choice,decision,notes});
+    return {ownerReview:item.ownerReview,linkedToDeal};
    });
    if(!result)return json(res,404,{error:"Buyer invitation not found."});
-   return json(res,200,{ok:true,ownerReview:result,message:"Owner review decision saved. This does not accept an offer, authorize an external message, or create a contract."});
+   return json(res,200,{ok:true,ownerReview:result.ownerReview,linkedToDeal:result.linkedToDeal,message:result.linkedToDeal?"Owner review saved and added to the linked deal activity history. No offer was accepted and no message or contract was sent.":"Owner review saved to the invitation. The linked deal was not found in encrypted cloud storage; no deal record was changed."});
   }catch(e){return json(res,e.status||503,{error:e.status?e.message:"Owner review decision could not be saved."})}
  }
  if(req.method==="POST"&&url==="/api/buyer-portal/revoke"){
