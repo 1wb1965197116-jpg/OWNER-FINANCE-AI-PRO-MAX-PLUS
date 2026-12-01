@@ -384,7 +384,6 @@ document.getElementById("readPortfolio").onclick=()=>{
 
 const CRMKEY="ofpmplus_seller_crm_v1",BUYERKEY="ofpmplus_buyer_room_v1",AUTOKEY="ofpmplus_autopilot_v1";
 let sellerLeads=readStore(CRMKEY),buyerOffers=readStore(BUYERKEY),autopilotOn=localStorage.getItem(AUTOKEY)==="true";
-let sellerScreenQueue=Promise.resolve();
 function readStore(k){try{return JSON.parse(localStorage.getItem(k)||"[]")}catch{return[]}}
 function saveStore(k,v){localStorage.setItem(k,JSON.stringify(v))}
 function dateLabel(v){if(!v)return"Not scheduled";const d=new Date(v);return Number.isNaN(d.getTime())?"Invalid date":d.toLocaleString()}
@@ -416,7 +415,7 @@ function queueAutoSellerScreen(s){
  s.aiScreening={status:"queued",queuedAt:new Date().toISOString(),error:""};
  saveStore(CRMKEY,sellerLeads);
  try{renderSellerCRM()}catch{}
- sellerScreenQueue=sellerScreenQueue.then(async()=>{
+ queueAutoSellerScreen.pending=(queueAutoSellerScreen.pending||Promise.resolve()).then(async()=>{
   const current=sellerLeads.find(x=>x.id===s.id);
   if(!current||current.aiScreening?.status!=="queued")return;
   await screenSellerLead(current.id,null);
