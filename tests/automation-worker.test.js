@@ -66,6 +66,6 @@ test("server-side worker writes only internal underwriting fields and has no out
  const worker=fs.readFileSync(path.join(__dirname,"..","automation-worker.js"),"utf8");
  assert.match(worker,/Automatically queued after seller screening/);
  assert.match(worker,/Background property underwriting/);
- assert.match(worker,/Never contact anyone, send offers, sign documents or move money/);
+ assert.match(worker,/Do not contact anyone, send offers, sign documents or move money/);
  assert.doesNotMatch(worker,/sendgrid|twilio|stripe\.transfers|envelope/i);
 });
