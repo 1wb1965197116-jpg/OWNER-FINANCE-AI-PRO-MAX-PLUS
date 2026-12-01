@@ -2,7 +2,7 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
 const {
- isBuyerDiscoveryEligible,marketFingerprint,buildBuyerDiscoveryQuery,buildBuyerDiscoveryPrompt,
+ isBuyerDiscoveryEligible,marketFingerprint,analyzeBuyerCoverage,buildBuyerDiscoveryQuery,buildBuyerDiscoveryPrompt,
  normalizeBuyerResearchCandidates,mergeBuyerResearchCandidates,parseBuyerDiscoveryOutput,
  isBuyerVerificationEligible,buildBuyerVerificationPrompt,parseBuyerVerificationOutput
 }=require("../buyer-discovery");
@@ -96,4 +96,35 @@ test("discovered public buyer candidates retain the originating deal link and do
  assert.equal(candidate[0].propertyAddress,"1 Main St, Jackson, NJ");
  assert.equal(candidate[0].marketServed,"Not established");
  assert.equal(candidate[0].status,"unverified");
+});
+
+test("buyer coverage identifies no-match gaps and strong complete fits",()=>{
+ const empty=analyzeBuyerCoverage(deal(),[]);
+ assert.equal(empty.coverageStatus,"gap");
+ assert.deepEqual(empty.coverageGaps,["targetMarket","priceBand","propertyType","financing","rehabTolerance","investmentStrategy","closingTimeline"]);
+ const strong=analyzeBuyerCoverage(deal(),[{complete:true,fitTier:"Strong fit",unknown:[],conflicts:[]}]);
+ assert.equal(strong.coverageStatus,"strong");
+ assert.equal(strong.coverageGaps.length,0);
+ assert.equal(strong.strongCriteriaFits,1);
+});
+test("buyer coverage stays partial when criteria are missing and preserves conflicts",()=>{
+ const partial=analyzeBuyerCoverage(deal(),[{complete:false,fitTier:"Possible fit",unknown:["Buyer budget not recorded","Closing timeline not fully recorded"],conflicts:[]}]);
+ assert.equal(partial.coverageStatus,"partial");
+ assert.ok(partial.coverageGaps.includes("priceBand"));
+ assert.ok(partial.coverageGaps.includes("closingTimeline"));
+ const conflict=analyzeBuyerCoverage(deal(),[{complete:false,unknown:[],conflicts:["Financing mismatch"]}]);
+ assert.equal(conflict.conflictCount,1);
+});
+test("buyer discovery query targets the specific dimensions in the coverage gap",()=>{
+ const d={...deal(),buyerCoverage:{coverageStatus:"gap",coverageGaps:["financing","rehabTolerance"]}};
+ const q=buildBuyerDiscoveryQuery(d);
+ assert.match(q,/cash and seller\/owner-financing compatibility/);
+ assert.match(q,/rehab and property-condition tolerance/);
+ const p=buildBuyerDiscoveryPrompt(d);
+ assert.match(p,/Priority gaps to fill/);
+});
+test("buyer discovery candidates remain unverified research leads",()=>{
+ const c=normalizeBuyerResearchCandidates([{companyName:"Example Capital",sourceUrl:"https://example.com/buy"}],[{url:"https://example.com/buy"}],deal());
+ assert.equal(c[0].status,"unverified");
+ assert.match(c[0].disclaimer,/Not a verified buyer/);
 });
