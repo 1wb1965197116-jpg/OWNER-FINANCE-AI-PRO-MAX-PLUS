@@ -33,7 +33,7 @@
    {key:"rental",b:/rental|landlord|buy and hold|multifamily/,d:/rental|landlord|buy and hold|multifamily|section 8/},
    {key:"flip",b:/flip|wholesale|cash/,d:/flip|wholesale|rehab|fix and flip|cash/},
    {key:"creative finance",b:/owner financing|seller financing|creative finance|subject to/,d:/owner financing|seller financing|creative finance|subject to/},
-   {key:"development",b:/builder|developer|development|land/,d:/builder|developer|development|land/},
+   {key:"development",b:/builder|developer|development|\\bland\\b/,d:/builder|developer|development|\\bland\\b/},
    {key:"financed investor",b:/financed investor|hard money|conventional|financing/,d:/financed|hard money|conventional|financing/}
   ];
   const fit=groups.some(g=>g.b.test(bs)&&g.d.test(ds));
