@@ -43,6 +43,12 @@ test("public evidence metadata never exposes file bytes",()=>{
  assert.deepEqual(result,{id:"abc",fileName:"deed.pdf",type:"application/pdf",size:22,addedAt:"2026-01-01T00:00:00Z",storage:"cloud",itemKey:"title"});
  assert.equal("dataBase64" in result,false);
 });
+test("public evidence exposes safe background automation status without file contents",()=>{
+ const result=publicEvidence({id:"abc",fileName:"deed.pdf",type:"application/pdf",size:22,addedAt:"2026-01-01T00:00:00Z",itemKey:"title",automationReview:{status:"running",startedAt:"2026-01-02T00:00:00Z",message:"Reviewing"}});
+ assert.equal(result.automation.status,"running");
+ assert.equal(result.automation.message,"Reviewing");
+ assert.equal("dataBase64" in result,false);
+});
 test("server evidence endpoints encrypt diligence records and constrain every read/delete by owner",()=>{
  const server=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8");
  assert.match(server,/validateEvidenceInput/);
