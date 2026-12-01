@@ -9,6 +9,7 @@ const {findEligibleBuyer}=require("./buyer-eligibility");
 const {parseCookies,originOkay}=require("./request-security");
 const {promisify}=require("node:util");
 const {Pool}=require("pg");
+const {createWorker}=require("./automation-worker");
 const {validateEvidenceInput,publicEvidence,MAX_SELLER_FILES,MAX_SELLER_BYTES}=require("./evidence-storage");
 const {extractEvidenceText,extractRenderedPdfPages,buildDocumentReviewInput}=require("./document-review");
 const PORT=Number(process.env.PORT||3000),ROOT=__dirname;
@@ -16,6 +17,7 @@ const scrypt=promisify(crypto.scrypt);
 const MIME={".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".json":"application/json; charset=utf-8",".svg":"image/svg+xml"};
 const pool=process.env.DATABASE_URL?new Pool({connectionString:process.env.DATABASE_URL,max:5,connectionTimeoutMillis:5000,idleTimeoutMillis:30000,ssl:process.env.PGSSLMODE==="require"?{rejectUnauthorized:false}:undefined}):null;
 let dbReady=false;
+let automationWorkerStop=null;
 async function verifyDatabaseRole(){
  if(!pool){dbReady=false;return}
  try{
@@ -23,6 +25,11 @@ async function verifyDatabaseRole(){
   const t=q.rows[0];
   const trig=await pool.query("SELECT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid='public.audit_events'::regclass AND tgname='audit_events_append_only' AND NOT tgisinternal) AS present");
   dbReady=Boolean(t&&t.table_count===4&&!t.rolsuper&&!t.rolbypassrls&&t.tables_secured&&trig.rows[0].present);
+  if(dbReady&&workspaceKey()&&process.env.OPENAI_API_KEY&&!automationWorkerStop){
+   const worker=createWorker({pool,encryptWorkspace,decryptWorkspace});
+   worker.start();
+   automationWorkerStop=worker.stop;
+  }
  }catch{dbReady=false}
 }
 function makeAdminPool(){if(!process.env.ADMIN_DATABASE_URL)return null;return new Pool({connectionString:process.env.ADMIN_DATABASE_URL,max:1,connectionTimeoutMillis:7000,idleTimeoutMillis:10000,ssl:process.env.PGSSLMODE==="require"?{rejectUnauthorized:false}:undefined})}
@@ -599,4 +606,4 @@ const server=http.createServer(async(req,res)=>{
   const target=path.resolve(ROOT,rel);if(!new Set(["index.html","styles.css","app.js","delete-review.js","agents.js","buyer-matching.js","cash-flipper-intel.js","lead-lists.js","property-intel.js","fee-commission.html","fee-commission.js","buyer-portal.html","buyer-portal.js","anvil-ui.js"]).has(rel))return send(res,404,"Not found","text/plain; charset=utf-8");if(!target.startsWith(ROOT+path.sep)&&target!==ROOT)return send(res,403,"Forbidden","text/plain");fs.readFile(target,(err,data)=>{if(err)return send(res,404,"Not found","text/plain; charset=utf-8");send(res,200,data,MIME[path.extname(target)]||"application/octet-stream")});
 });
 server.listen(PORT,"0.0.0.0",()=>{console.log("Owner Finance AI listening on "+PORT);verifyDatabaseRole()});
-process.on("SIGTERM",async()=>{server.close();if(pool)await pool.end();process.exit(0)});
+process.on("SIGTERM",async()=>{server.close();if(automationWorkerStop)await automationWorkerStop();if(pool)await pool.end();process.exit(0)});
