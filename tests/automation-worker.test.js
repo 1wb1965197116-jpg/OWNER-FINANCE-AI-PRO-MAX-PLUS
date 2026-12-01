@@ -111,7 +111,7 @@ test("background disposition runs after underwriting and refreshes when buyer cr
 test("background disposition uses encrypted cloud buyers and never initiates outreach",()=>{
  const worker=fs.readFileSync(path.join(__dirname,"..","automation-worker.js"),"utf8");
  assert.match(worker,/ofpmplus_cash_buyer_profiles_v1/);
- assert.match(worker,/matchBuyer\\(b,job\\.deal\\)/);
+ assert.match(worker,/matchBuyer\(b,job\.deal\)/);
  assert.match(worker,/buyerFingerprint/);
  assert.match(worker,/No buyer has been contacted/);
  assert.match(worker,/Do not contact anyone, send anything, make offers, sign documents or move money/);
