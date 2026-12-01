@@ -824,7 +824,10 @@ if(copyDbConnection)copyDbConnection.onclick=async()=>{
  catch{field.focus();field.select();document.getElementById("dbProvisionStatus").textContent="Select the full connection string and copy it, then paste directly into Render DATABASE_URL."}
 };
 async function cloudRefresh(){const badge=document.getElementById("cloudAccountBadge"),notReady=document.getElementById("cloudNotReady"),login=document.getElementById("cloudLoginPanel"),bootstrap=document.getElementById("cloudBootstrapPanel"),sync=document.getElementById("cloudSyncControls"),signed=document.getElementById("cloudSignedIn");if(!badge)return;try{const health=await cloudApi("/api/health");if(!health.databaseConfigured){badge.textContent="Not activated";notReady.classList.remove("hidden");login.classList.add("hidden");return}if(!health.databaseReady){badge.textContent="Database security setup required";login.classList.add("hidden");if(dbProvisionPanel&&health.databaseProvisioningAvailable)dbProvisionPanel.classList.remove("hidden");notReady.textContent="The database connection exists, but secure account access remains locked until the restricted database role and row-level security are verified.";notReady.classList.remove("hidden");return}if(dbProvisionPanel)dbProvisionPanel.classList.add("hidden");if(!health.cloudEncryptionConfigured){badge.textContent="Encryption key needed";notReady.textContent="Database detected, but cloud storage is not ready until WORKSPACE_ENCRYPTION_KEY is configured securely in Render. Do not upload data yet.";notReady.classList.remove("hidden");login.classList.add("hidden");return}const status=await cloudApi("/api/auth/status");notReady.classList.add("hidden");login.classList.remove("hidden");bootstrap.classList.toggle("hidden",!status.bootstrapAvailable);const me=await cloudApi("/api/auth/me");if(me.authenticated){badge.textContent="Signed in";signed.textContent="Signed in as "+me.user.email;signed.classList.remove("hidden");sync.classList.remove("hidden");document.getElementById("cloudLogout").classList.remove("hidden");document.getElementById("cloudLogin").classList.add("hidden")}else{badge.textContent=status.initialized?"Sign in required":"Owner setup available";signed.classList.add("hidden");sync.classList.add("hidden");document.getElementById("cloudLogout").classList.add("hidden");document.getElementById("cloudLogin").classList.remove("hidden")}}catch(e){badge.textContent="Service not ready";notReady.textContent=e.message;notReady.classList.remove("hidden")}}
-const cloudLoginButton=document.getElementById("cloudLogin");if(cloudLoginButton)cloudLoginButton.onclick=async()=>{try{await cloudApi("/api/auth/login",{method:"POST",body:JSON.stringify({email:document.getElementById("cloudEmail").value,password:document.getElementById("cloudPassword").value})});document.getElementById("cloudPassword").value="";await cloudRefresh();refreshImportedSellerLeads();
+const cloudLoginButton=document.getElementById("cloudLogin");if(cloudLoginButton)cloudLoginButton.onclick=async()=>{try{await cloudApi("/api/auth/login",{method:"POST",body:JSON.stringify({email:document.getElementById("cloudEmail").value,password:document.getElementById("cloudPassword").value})});document.getElementById("cloudPassword").value="";await cloudRefresh();refreshImportedSellerLeads().finally(()=>resumeSellerAssemblyLine());
+setInterval(()=>{if(document.visibilityState==="visible")refreshImportedSellerLeads()},60000);
+window.addEventListener("focus",refreshImportedSellerLeads);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refreshImportedSellerLeads()});
 if(!window.__ofpmLeadPolling){window.__ofpmLeadPolling=true;window.setInterval(()=>{if(!document.hidden)refreshImportedSellerLeads()},90000)}
 deals.filter(d=>d&&d.autoUnderwriting&&["queued","running"].includes(d.autoUnderwriting.status)).forEach(d=>queueAutoUnderwriting(d,true));
 cloudSetStatus("Signed in. Your local data has not been uploaded yet.")}catch(e){cloudSetStatus(e.message,true)}};
@@ -966,6 +969,7 @@ renderMotivatedLeads();
 let sellerImportBusy=false;
 async function refreshImportedSellerLeads(){
  if(sellerImportBusy)return; sellerImportBusy=true;
+ let shouldResume=false;
  const status=document.getElementById("sellerCloudStatus");
  try{
   const me=await cloudApi("/api/auth/me");
@@ -984,10 +988,10 @@ async function refreshImportedSellerLeads(){
    if(!item||typeof item!=="object"||!item.id||item.source!=="iSpeedToLead via Zapier"||ids.has(item.id))continue;
    local.push(item);ids.add(item.id);added++;
   }
-  if(added){saveStore(CRMKEY,local);sellerLeads=local;renderSellerCRM();renderMotivatedLeads();for(const item of local){if(item&&item.id&&item.source==="iSpeedToLead via Zapier"&&!deals.some(d=>d.sellerLeadId===item.id))queueSellerLeadUnderwriting(item)}}
+  if(added){shouldResume=true;saveStore(CRMKEY,local);sellerLeads=local;renderSellerCRM();renderMotivatedLeads();for(const item of local){if(item&&item.id&&item.source==="iSpeedToLead via Zapier"&&!deals.some(d=>d.sellerLeadId===item.id))queueSellerLeadUnderwriting(item)}}
   status.textContent=added?added+" new cloud seller lead(s) added to this device.":"Cloud seller leads checked. Existing device records were kept.";
  }catch(e){status.textContent="Cloud leads could not be checked: "+e.message;}
- finally{sellerImportBusy=false;try{resumeSellerAssemblyLine()}catch{}}
+ finally{sellerImportBusy=false;if(shouldResume)try{resumeSellerAssemblyLine()}catch{}}
 }
 let sellerAssemblyLineBusy=false;
 async function resumeSellerAssemblyLine(){
