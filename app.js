@@ -1052,9 +1052,9 @@ async function refreshCloudDealAutomation(){
     if(cloudUnder&&(!localUnder||cloudAt>localAt||(["complete","partial"].includes(cloudUnder.status)&&!["complete","partial"].includes(localUnder.status)))){
      local.autoUnderwriting=cloudUnder;changed=true;updatedIds.push(String(local.id));
     }
-    if(cloud.rentcast&&(!local.rentcast||stamp(cloud.rentcast.retrievedAt)>=stamp(local.rentcast.retrievedAt))){local.rentcast=cloud.rentcast;changed=true}
-    if(cloud.metrics&&cloudUnder&&cloudAt>=localAt){local.metrics=cloud.metrics;changed=true}
-    if(cloud.disposition&&(!local.disposition||stamp(cloud.disposition.updatedAt)>=stamp(local.disposition.updatedAt))){local.disposition=cloud.disposition;changed=true;updatedIds.push(String(local.id))}
+    if(cloud.rentcast&&(!local.rentcast||stamp(cloud.rentcast.retrievedAt)>stamp(local.rentcast.retrievedAt))){local.rentcast=cloud.rentcast;changed=true}
+    if(cloud.metrics&&cloudUnder&&(!local.metrics||cloudAt>localAt)){local.metrics=cloud.metrics;changed=true}
+    if(cloud.disposition&&(!local.disposition||stamp(cloud.disposition.updatedAt)>stamp(local.disposition.updatedAt))){local.disposition=cloud.disposition;changed=true;updatedIds.push(String(local.id))}
     if(!local.sellerLeadId&&cloud.sellerLeadId){local.sellerLeadId=cloud.sellerLeadId;changed=true}
    }
   }
