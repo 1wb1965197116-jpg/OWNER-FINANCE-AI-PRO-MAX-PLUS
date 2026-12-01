@@ -132,7 +132,9 @@ test("buyer disposition refreshes automatically when underwriting or buyer profi
  assert.match(app,/ofpm:deal-underwritten/);
  assert.match(agents,/async function autoPrepareDealFlow\(d,force=false\)/);
  assert.match(agents,/underwritingCompletedAt/);
- assert.match(agents,/currentDeals\(\)\.filter\(d=>\["complete","partial"\]\.includes\(d\.autoUnderwriting\?\.status\)\)\.forEach\(d=>autoPrepareDealFlow\(d,true\)\)/);
+ assert.match(agents,/currentDeals\(\)\.filter\(d=>!d\.sellerLeadId&&\["complete","partial"\]\.includes\(d\.autoUnderwriting\?\.status\)\)\.forEach\(d=>autoPrepareDealFlow\(d,true\)\)/);
+ assert.match(app,/refreshCloudDealAutomation/);
+ assert.match(agents,/ofpm:cloud-deals-updated/);
 });
 test("assembly line never automatically contacts sellers or sends offers",()=>{
  const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
