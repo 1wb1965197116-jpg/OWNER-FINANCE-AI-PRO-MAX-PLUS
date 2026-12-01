@@ -3,7 +3,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
-const {parseQualificationChecklist,isScreeningEligible,isUnderwritingEligible,isEvidenceReviewEligible,calculateMetrics,buildSellerScreeningPrompt}=require("../automation-worker");
+const {parseQualificationChecklist,isScreeningEligible,isUnderwritingEligible,isEvidenceReviewEligible,isDispositionEligible,calculateMetrics,buildSellerScreeningPrompt}=require("../automation-worker");
 
 test("persistent seller worker retries new leads and stale interrupted jobs only",()=>{
  const now=Date.now();
@@ -91,4 +91,29 @@ test("background evidence pipeline reuses guarded OCR and keeps owner checklist 
  assert.match(worker,/Checklist status was not changed/);
  assert.match(worker,/processCombinedEvidenceReports/);
  assert.doesNotMatch(worker,/sendgrid|twilio|stripe\\.transfers|envelope/i);
+});
+
+
+test("background disposition runs after underwriting and refreshes when buyer criteria change",()=>{
+ const now=Date.now(),fingerprint="buyers-v1",completedAt=new Date(now-60000).toISOString();
+ const base={id:"deal-1",address:"1 Main St",autoUnderwriting:{status:"complete",completedAt}};
+ assert.equal(isDispositionEligible({id:"no-address",autoUnderwriting:{status:"complete",completedAt}},fingerprint,now),false);
+ assert.equal(isDispositionEligible({id:"not-underwritten",address:"1 Main St"},fingerprint,now),false);
+ assert.equal(isDispositionEligible(base,fingerprint,now),true);
+ assert.equal(isDispositionEligible({...base,disposition:{status:"ready",aiStatus:"complete",underwritingCompletedAt:completedAt,buyerFingerprint:fingerprint}},fingerprint,now),false);
+ assert.equal(isDispositionEligible({...base,disposition:{status:"ready",aiStatus:"complete",underwritingCompletedAt:completedAt,buyerFingerprint:"old-buyers"}},fingerprint,now),true);
+ assert.equal(isDispositionEligible({...base,disposition:{status:"running",startedAt:new Date(now-60000).toISOString()}},fingerprint,now),false);
+ assert.equal(isDispositionEligible({...base,disposition:{status:"running",startedAt:new Date(now-11*60*1000).toISOString()}},fingerprint,now),true);
+ assert.equal(isDispositionEligible({...base,disposition:{status:"partial",updatedAt:new Date(now-60000).toISOString()}},fingerprint,now),false);
+ assert.equal(isDispositionEligible({...base,disposition:{status:"partial",updatedAt:new Date(now-16*60*1000).toISOString()}},fingerprint,now),true);
+});
+
+test("background disposition uses encrypted cloud buyers and never initiates outreach",()=>{
+ const worker=fs.readFileSync(path.join(__dirname,"..","automation-worker.js"),"utf8");
+ assert.match(worker,/ofpmplus_cash_buyer_profiles_v1/);
+ assert.match(worker,/matchBuyer\\(b,job\\.deal\\)/);
+ assert.match(worker,/buyerFingerprint/);
+ assert.match(worker,/No buyer has been contacted/);
+ assert.match(worker,/Do not contact anyone, send anything, make offers, sign documents or move money/);
+ assert.match(worker,/Background buyer matching and deal package completed/);
 });
