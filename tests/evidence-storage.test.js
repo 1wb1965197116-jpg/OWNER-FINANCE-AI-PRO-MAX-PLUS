@@ -59,6 +59,13 @@ test("server evidence endpoints encrypt diligence records and constrain every re
  assert.match(server,/pg_advisory_xact_lock/);assert.match(server,/ofpmplus_seller_crm_v1/);assert.match(server,/not uniquely present in your encrypted cloud CRM/);
  assert.match(server,/MAX_SELLER_FILES/);assert.match(server,/MAX_SELLER_BYTES/);
 });
+test("server queues uploaded evidence and preserves cloud automation on later device sync",()=>{
+ const server=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8");
+ assert.match(server,/automationReview:\{status:'queued'/);
+ assert.match(server,/cloud\.autoUnderwriting/);
+ assert.match(server,/cloud\.disposition/);
+ assert.match(server,/incomingIds/);
+});
 test("seller checklist UI distinguishes encrypted cloud files from local-only copies",()=>{
  const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
  assert.match(app,/Refresh cloud documents/);assert.match(app,/Upload to encrypted cloud/);
