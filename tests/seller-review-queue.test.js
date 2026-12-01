@@ -1,0 +1,11 @@
+"use strict";
+const test=require("node:test");
+const assert=require("node:assert/strict");
+const fs=require("node:fs");
+const app=fs.readFileSync(require.resolve("../app.js"),"utf8");
+const html=fs.readFileSync(require.resolve("../index.html"),"utf8");
+test("seller CRM exposes one filtered review queue with source and search filters",()=>{for(const id of ["sellerQueueMetrics","sellerQueueStage","sellerQueueSource","sellerQueueSearch","sellerQueue"])assert.ok(html.includes('id="'+id+'"'),"missing "+id);assert.match(app,/function renderSellerCRM\(\)/);assert.match(app,/Source: '\+esc\(s\.source\|\|"Not recorded"\)/)});
+test("review stages are explicit, owner-selected, and persisted locally",()=>{for(const stage of ["new","screening","qualified","follow_up","converted","disqualified","duplicate"])assert.ok(app.includes('value="'+stage+'"'));assert.match(app,/s\.intakeStatus=el\.value/);assert.match(app,/saveStore\(CRMKEY,sellerLeads\)/)});
+test("linked property deals are displayed as converted",()=>{assert.match(app,/function sellerStage\(s\)\{if\(linkedSellerDeal\(s\)\)return "converted"/);assert.match(app,/s\.convertedDealId=d\.id/)});
+test("new manual and CSV motivated leads enter as new without external contact",()=>{assert.match(app,/intakeStatus:"new"/);assert.match(app,/x\.intakeStatus=x\.intakeStatus\|\|"new"/);assert.match(html,/No messages sent automatically/)});
+test("stage, source and search controls refresh the same queue",()=>{assert.match(app,/\["sellerQueueStage","sellerQueueSource","sellerQueueSearch"\]\.forEach/);assert.match(app,/\.addEventListener\("input",renderSellerCRM\)/)});
