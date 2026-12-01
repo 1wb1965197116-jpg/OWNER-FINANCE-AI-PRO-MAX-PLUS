@@ -151,3 +151,17 @@ test("buyer discovery browser integration and worker files remain syntactically 
   assert.doesNotThrow(()=>new Function(source),file+" syntax");
  }
 });
+
+test("worker automatically reviews public buyer evidence but preserves owner approval boundaries",()=>{
+ const worker=fs.readFileSync(path.join(__dirname,"..","automation-worker.js"),"utf8");
+ const agents=fs.readFileSync(path.join(__dirname,"..","agents.js"),"utf8");
+ assert.match(worker,/claimNextBuyerVerification/);
+ assert.match(worker,/processBuyerVerification/);
+ assert.match(worker,/parseBuyerVerificationOutput/);
+ assert.match(worker,/ownerVerificationRequired:true/);
+ assert.match(worker,/proof of funds or lender confirmation/);
+ assert.match(worker,/owner verification remains required/);
+ assert.match(agents,/Public evidence reviewed — owner verification required/);
+ assert.match(agents,/Needs owner verification/);
+ assert.doesNotMatch(worker,/sendgrid|twilio|stripe\.transfers|envelope/i);
+});
