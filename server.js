@@ -117,9 +117,9 @@ function preserveCloudDealActivity(incoming,existing){
   const cloudUnderAt=stamp(cloudUnder?.completedAt||cloudUnder?.startedAt);
   const localUnderAt=stamp(localUnder?.completedAt||localUnder?.startedAt);
   if(cloudUnder&&(!localUnder||cloudUnderAt>localUnderAt||(['complete','partial'].includes(cloudUnder.status)&&!['complete','partial'].includes(localUnder.status))))local.autoUnderwriting=cloudUnder;
-  if(cloud.rentcast&&(!local.rentcast||stamp(cloud.rentcast.retrievedAt)>=stamp(local.rentcast.retrievedAt)))local.rentcast=cloud.rentcast;
-  if(cloud.metrics&&cloudUnderAt>=localUnderAt)local.metrics=cloud.metrics;
-  if(cloud.disposition&&(!local.disposition||stamp(cloud.disposition.updatedAt)>=stamp(local.disposition.updatedAt)))local.disposition=cloud.disposition;
+  if(cloud.rentcast&&(!local.rentcast||stamp(cloud.rentcast.retrievedAt)>stamp(local.rentcast.retrievedAt)))local.rentcast=cloud.rentcast;
+  if(cloud.metrics&&(!local.metrics||cloudUnderAt>localUnderAt))local.metrics=cloud.metrics;
+  if(cloud.disposition&&(!local.disposition||stamp(cloud.disposition.updatedAt)>stamp(local.disposition.updatedAt)))local.disposition=cloud.disposition;
   if(!local.sellerLeadId&&cloud.sellerLeadId)local.sellerLeadId=cloud.sellerLeadId;
  }
  for(const cloud of existing){
