@@ -26,13 +26,24 @@ function isBuyerDiscoveryEligible(deal,now=Date.now()){
  if(state.status==="complete"&&now-completed<RESEARCH_REFRESH_MS&&state.marketFingerprint===fingerprint)return false;
  return !state.status||["queued","running","failed","partial"].includes(state.status)||state.status==="complete";
 }
+
+function analyzeBuyerCoverage(deal,matches){
+ const rows=Array.isArray(matches)?matches:[];
+ const criteria=[["targetMarket",/target market|market served|state|city|zip|location/i],["priceBand",/budget|price|asking|purchase range/i],["propertyType",/property type|multifamily|single.family|asset type/i],["financing",/financing|cash|seller finance|owner finance|loan type/i],["rehabTolerance",/rehab|condition|renovation/i],["investmentStrategy",/strategy|rental|landlord|flip|wholesale|development/i],["closingTimeline",/closing|timeline|days to close/i]];
+ const complete=rows.filter(x=>x.complete===true),strong=rows.filter(x=>String(x.fitTier||x.tier||"").startsWith("Strong")),none=rows.length===0;
+ const gaps=criteria.filter(([key,re])=>none||rows.some(x=>(Array.isArray(x.unknown)?x.unknown:[]).some(v=>re.test(String(v))))).map(([key])=>key);
+ const conflicts=[...new Set(rows.flatMap(x=>Array.isArray(x.conflicts)?x.conflicts:[]))].slice(0,20);
+ return {coverageStatus:strong.length?"strong":rows.length?"partial":"gap",coverageGaps:gaps,savedPotentialMatches:rows.length,completeCriteriaMatches:complete.length,strongCriteriaFits:strong.length,conflictCount:conflicts.length,conflicts,explanation:none?"No saved buyer profiles currently match the recorded property criteria.":strong.length?"At least one saved buyer has a strong criteria fit; identity, funds and commitment still require owner verification.":"Potential buyers exist, but recorded criteria are incomplete or not yet a strong fit.",interpretation:"Criteria coverage only; never proof of buyer identity, funding, authority, commitment or permission to contact."};
+}
 function buildBuyerDiscoveryQuery(deal){
  const address=String(deal?.address||"").trim();
  const type=String(deal?.propertyType||"multifamily or residential property").trim();
  const strategy=String(deal?.strategy||"cash purchase, rental investment, renovation and seller financing").trim();
  const price=Number(deal?.asking)||0;
+ const coverage=deal?.buyerCoverage||deal?.disposition?.package?.buyerCoverage||analyzeBuyerCoverage(deal,deal?.disposition?.matches||[]);
+ const gapTerms=(coverage.coverageGaps||[]).map(x=>({targetMarket:"buyer market coverage",priceBand:"buyer budget and price band",propertyType:"property type specialization",financing:"cash and seller/owner-financing compatibility",rehabTolerance:"rehab and property-condition tolerance",investmentStrategy:"rental, flip, wholesale or development strategy",closingTimeline:"closing timeline"}[x]||x));
  const priceBand=price>0?"purchase price around $"+Math.round(price/25000)*25000:"property price not specified";
- return "Find real, publicly listed real-estate investor businesses, rental operators, house flippers, multifamily investors, builders, developers and owner-finance buyers that publicly state they acquire "+type+" properties in or near "+address+". Relevant "+priceBand+". Strategies: "+strategy+". Prioritize official company websites and public business pages that show acquisition activity or target markets. Return only businesses supported by sources found during this search.";
+ return "Find real, publicly listed real-estate investor businesses, rental operators, house flippers, multifamily investors, builders, developers and owner-finance buyers that publicly state they acquire "+type+" properties in or near "+address+". Relevant "+priceBand+". Strategies: "+strategy+". Coverage status: "+(coverage.coverageStatus||"unknown")+". Priority gaps to fill: "+(gapTerms.join(", ")||"refresh and broaden market coverage")+". Search specifically for businesses matching those missing dimensions, not generic investor lists. Prioritize official company websites and public business pages that show acquisition activity or target markets. Return only businesses supported by sources found during this search.";
 }
 function buildBuyerDiscoveryPrompt(deal){
  return "Conduct targeted public-web research for potential real-estate buyers for this property. Search current public web sources. Property: "+JSON.stringify({
@@ -122,4 +133,4 @@ function parseBuyerVerificationOutput(answer,allowedSources,now=Date.now()){
  const status=hasEvidence&&hasSources?"research_reviewed":hasSources?"needs_owner_verification":"no_reliable_evidence";
  return {status,summary:clean(parsed.summary,1200),identityEvidence,acquisitionEvidence,marketFit:clean(parsed.marketFit,700),propertyTypeFit:clean(parsed.propertyTypeFit,700),evidenceDates:(Array.isArray(parsed.evidenceDates)?parsed.evidenceDates:[]).map(x=>clean(x,80)).filter(Boolean).slice(0,10),sourceUrls,sourceTitles:sourceUrls.map(url=>({url,title:allowed.get(url)||"Public source"})),verificationGaps:(Array.isArray(parsed.verificationGaps)?parsed.verificationGaps:[]).map(x=>clean(x,240)).filter(Boolean).slice(0,12),lastCheckedAt:new Date(now).toISOString(),disclaimer:"AI-assisted public-source review only. Not owner verification, proof of funds, confirmed buying capacity, or permission to contact."};
 }
-module.exports={marketFingerprint,isBuyerDiscoveryEligible,buildBuyerDiscoveryQuery,buildBuyerDiscoveryPrompt,canonicalUrl,normalizeBuyerResearchCandidates,mergeBuyerResearchCandidates,parseBuyerDiscoveryOutput,isBuyerVerificationEligible,buildBuyerVerificationPrompt,parseBuyerVerificationOutput};
+module.exports={marketFingerprint,isBuyerDiscoveryEligible,analyzeBuyerCoverage,buildBuyerDiscoveryQuery,buildBuyerDiscoveryPrompt,canonicalUrl,normalizeBuyerResearchCandidates,mergeBuyerResearchCandidates,parseBuyerDiscoveryOutput,isBuyerVerificationEligible,buildBuyerVerificationPrompt,parseBuyerVerificationOutput};
