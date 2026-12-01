@@ -50,6 +50,7 @@ async function runAutoUnderwriting(d){
  d.metrics=calc(d);
  d.autoUnderwriting={...d.autoUnderwriting,status:aiStatus==="completed"&&rentcastStatus!=="failed"?"complete":"partial",completedAt:new Date().toISOString(),rentcastStatus,aiStatus,message:errors.length?errors.join(" | "):"Automatic Deal Analyzer, RentCast check and AI review completed. Review all estimates and unknowns before acting."};
  try{persist();if(activeDealId===d.id)showAnalysis(d)}catch{}
+ try{window.dispatchEvent(new CustomEvent("ofpm:deal-underwritten",{detail:{dealId:d.id}}))}catch{}
 }
 function queueSellerLeadUnderwriting(s){
  if(!s||!s.id)return;
