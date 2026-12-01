@@ -66,3 +66,24 @@ test("buyer discovery parser rejects malformed output and filters uncited candid
  assert.equal(parsed.candidates.length,1);
  assert.throws(()=>parseBuyerDiscoveryOutput("not JSON",[],deal()),/not valid JSON|no structured/);
 });
+
+test("buyer verification research has throttles and never treats an AI review as owner verification",()=>{
+ const now=Date.now(),base={id:"r1",companyName:"Example Capital",sourceUrl:"https://example.com/buy"};
+ assert.equal(isBuyerVerificationEligible(base,now),true);
+ assert.equal(isBuyerVerificationEligible({...base,verification:{status:"running",startedAt:new Date(now-60000).toISOString()}},now),false);
+ assert.equal(isBuyerVerificationEligible({...base,verification:{status:"failed",completedAt:new Date(now-60*60*1000).toISOString()}},now),false);
+ assert.equal(isBuyerVerificationEligible({...base,verification:{status:"research_reviewed",completedAt:new Date(now-60*60*1000).toISOString()}},now),false);
+ assert.equal(isBuyerVerificationEligible({...base,status:"verified"},now),false);
+ assert.match(buildBuyerVerificationPrompt(base),/proof of funds/);
+ assert.match(buildBuyerVerificationPrompt(base),/No outreach/);
+});
+test("buyer verification accepts only returned source URLs and never claims proof of funds",()=>{
+ const sources=[{url:"https://example.com/buy",title:"Official acquisition page"}];
+ const result=parseBuyerVerificationOutput(JSON.stringify({summary:"Public review",identityEvidence:"Company website identifies the business.",acquisitionEvidence:"Website states it buys multifamily.",marketFit:"NJ",propertyTypeFit:"Multifamily",sourceUrls:["https://example.com/buy","https://fake.example"],verificationGaps:["Proof of funds not established"]}),sources,Date.parse("2026-12-01T12:00:00Z"));
+ assert.equal(result.status,"research_reviewed");
+ assert.deepEqual(result.sourceUrls,["https://example.com/buy"]);
+ assert.match(result.disclaimer,/Not owner verification/);
+ assert.equal(result.proofOfFunds,undefined);
+ const empty=parseBuyerVerificationOutput(JSON.stringify({summary:"No evidence",sourceUrls:["https://fake.example"]}),sources);
+ assert.equal(empty.status,"no_reliable_evidence");
+});
