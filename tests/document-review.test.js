@@ -83,7 +83,7 @@ test("seller UI offers image and PDF OCR review with accuracy warnings",()=>{
 test("PNG and JPEG dimensions are parsed before OCR to block oversized images",()=>{
  const png=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(png,0);png.writeUInt32BE(100,16);png.writeUInt32BE(80,20);
  assert.deepEqual(imageDimensions("image/png",png),{width:100,height:80});
- const jpg=Buffer.alloc(20);jpg.set([255,216,255,192,0,17,8,0,80,0,120],0);
+ const jpg=Buffer.alloc(24);jpg.set([255,216,255,192,0,17,8,0,80,0,120],0);
  assert.deepEqual(imageDimensions("image/jpeg",jpg),{height:80,width:120});
  assert.throws(()=>imageDimensions("image/png",Buffer.from("bad")),/signature/);
 });
