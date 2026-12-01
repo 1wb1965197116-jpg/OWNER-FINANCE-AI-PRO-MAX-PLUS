@@ -2,6 +2,44 @@
 const MAX_REVIEW_BYTES=300*1024;
 const MAX_REVIEW_CHARS=40000;
 const MAX_PDF_PAGES=20;
+const MAX_OCR_PIXELS=6*1024*1024;
+let ocrBusy=false;
+function imageDimensions(type,bytes){
+ if(type==="image/png"){
+  if(bytes.length<24||!bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])))throw new Error("The PNG signature is invalid.");
+  return {width:bytes.readUInt32BE(16),height:bytes.readUInt32BE(20)};
+ }
+ if(type==="image/jpeg"){
+  if(!(bytes[0]===255&&bytes[1]===216&&bytes[2]===255))throw new Error("The JPEG signature is invalid.");
+  let offset=2;
+  while(offset+9<bytes.length){
+   if(bytes[offset]!==255){offset++;continue}
+   const marker=bytes[offset+1];offset+=2;
+   if(marker===0xd8||marker===0xd9||(marker>=0xd0&&marker<=0xd7))continue;
+   if(offset+2>bytes.length)break;
+   const length=bytes.readUInt16BE(offset);
+   if(length<2||offset+length>bytes.length)break;
+   if([0xc0,0xc1,0xc2,0xc3,0xc5,0xc6,0xc7,0xc9,0xca,0xcb,0xcd,0xce,0xcf].includes(marker)){
+    return {height:bytes.readUInt16BE(offset+3),width:bytes.readUInt16BE(offset+5)};
+   }
+   offset+=length;
+  }
+  throw new Error("The JPEG dimensions could not be read safely.");
+ }
+ throw new Error("Unsupported image format.");
+}
+async function recognizeImage(bytes){
+ if(ocrBusy)throw new Error("OCR_BUSY: Another document is being processed. Try again shortly.");
+ ocrBusy=true;let worker;
+ try{
+  const {createWorker}=await import("tesseract.js");
+  worker=await createWorker("eng",1,{cacheMethod:"write"});
+  const result=await worker.recognize(bytes);
+  const text=String(result?.data?.text||"").trim();
+  if(!text)throw new Error("OCR found no readable text in this image. Try a clearer, well-lit scan.");
+  return text;
+ }finally{if(worker)await worker.terminate().catch(()=>{});ocrBusy=false}
+}
 async function extractEvidenceText(record){
  if(!record||typeof record.dataBase64!=="string")throw new Error("Evidence file content is unavailable.");
  const bytes=Buffer.from(record.dataBase64,"base64");
@@ -10,8 +48,13 @@ async function extractEvidenceText(record){
   const text=new TextDecoder("utf-8",{fatal:true}).decode(bytes).replace(/\u0000/g,"");
   return {text:text.slice(0,MAX_REVIEW_CHARS),truncated:text.length>MAX_REVIEW_CHARS,pages:null,reviewedPages:null,format:"TXT",ocr:false};
  }
- if(record.type==="image/png"||record.type==="image/jpeg")throw new Error("Browser OCR is required for image evidence. Open the document review again while online.");
- if(record.type!=="application/pdf")throw new Error("AI reading supports PDF and TXT files.");
+ if(record.type==="image/png"||record.type==="image/jpeg"){
+  const dimensions=imageDimensions(record.type,bytes);
+  if(!dimensions.width||!dimensions.height||dimensions.width*dimensions.height>MAX_OCR_PIXELS)throw new Error("Image dimensions exceed the OCR safety limit of 6 megapixels.");
+  const text=await recognizeImage(bytes);
+  return {text:text.slice(0,MAX_REVIEW_CHARS),truncated:text.length>MAX_REVIEW_CHARS,pages:1,reviewedPages:1,format:"IMAGE_OCR",ocr:true,ocrEngine:"Tesseract.js"};
+ }
+ if(record.type!=="application/pdf")throw new Error("AI reading supports PDF, PNG, JPEG and TXT files.");
  if(bytes.subarray(0,5).toString("ascii")!=="%PDF-")throw new Error("The PDF signature is invalid.");
  const pdfjs=await import("pdfjs-dist/legacy/build/pdf.mjs");
  const task=pdfjs.getDocument({data:new Uint8Array(bytes),useSystemFonts:true,isEvalSupported:false,disableFontFace:true});
@@ -27,7 +70,7 @@ async function extractEvidenceText(record){
    total+=clipped.length;
   }
   const text=parts.join("\n");
-  if(!text.trim())throw new Error("No selectable text was found. This may be a scanned PDF; browser OCR is required.");
+  if(!text.trim())throw new Error("No selectable text was found. This appears to be a scanned PDF; upload page images for OCR or use a selectable-text PDF.");
   return {text,truncated:doc.numPages>MAX_PDF_PAGES||total>=MAX_REVIEW_CHARS,pages:doc.numPages,reviewedPages:pageCount,format:"PDF",ocr:false};
  }finally{await doc.destroy().catch(()=>{})}
 }
@@ -38,7 +81,7 @@ function buildDocumentReviewInput({checklistItem,sellerContext,documentName,docu
   sellerContext:String(sellerContext||"").slice(0,1800),
   documentName:String(documentName||"document").slice(0,140),
   format,documentText:String(documentText||"").slice(0,MAX_REVIEW_CHARS),
-  extraction:{truncated:Boolean(truncated),pages:pages??null,ocr:Boolean(ocr),ocrWarning:ocr?"Browser OCR may misread names, numbers, dates, signatures and legal terms. Compare every excerpt with the original.":""},
+  extraction:{truncated:Boolean(truncated),pages:pages??null,ocr:Boolean(ocr),ocrWarning:ocr?"OCR may misread names, numbers, dates, signatures and legal terms. Compare every excerpt with the original.":""},
   requiredOutput:{
    summary:"Brief neutral summary of what the document appears to state.",
    extractedFacts:[{fact:"",quote:"Exact short supporting excerpt",page:null,confidence:"high|medium|low"}],
@@ -52,4 +95,4 @@ function buildDocumentReviewInput({checklistItem,sellerContext,documentName,docu
   }
  };
 }
-module.exports={MAX_REVIEW_BYTES,MAX_REVIEW_CHARS,MAX_PDF_PAGES,extractEvidenceText,buildDocumentReviewInput};
+module.exports={MAX_REVIEW_BYTES,MAX_REVIEW_CHARS,MAX_PDF_PAGES,MAX_OCR_PIXELS,imageDimensions,extractEvidenceText,buildDocumentReviewInput};
