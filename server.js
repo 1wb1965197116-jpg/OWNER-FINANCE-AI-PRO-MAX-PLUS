@@ -211,12 +211,55 @@ async function handleISpeedWebhook(req,res){
  }catch(e){console.error("iSpeedToLead webhook failed:",String(e.message||"unknown").slice(0,200));return json(res,503,{error:"Lead could not be securely stored. Check database and encryption configuration."})}
 }
 
+
+const BUYER_PORTAL_KEY="ofpmplus_buyer_portal_v1";
+function signBuyerPortal(payload){const encoded=Buffer.from(JSON.stringify(payload)).toString("base64url");const sig=crypto.createHmac("sha256",workspaceKey()).update("buyer-portal:"+encoded).digest("base64url");return encoded+"."+sig}
+function verifyBuyerPortal(token){try{if(!workspaceKey()||typeof token!=="string"||token.length>1800)return null;const parts=token.split(".");if(parts.length!==2)return null;const expected=crypto.createHmac("sha256",workspaceKey()).update("buyer-portal:"+parts[0]).digest();const supplied=Buffer.from(parts[1],"base64url");if(supplied.length!==expected.length||!crypto.timingSafeEqual(supplied,expected))return null;const p=JSON.parse(Buffer.from(parts[0],"base64url").toString("utf8"));if(!/^[0-9a-f-]{36}$/i.test(p.o)||!/^[0-9a-f-]{36}$/i.test(p.i)||!/^[0-9a-f]{64}$/.test(p.n))return null;return p}catch{return null}}
+async function readBuyerPortalStore(c,ownerId){await setUser(c,ownerId);const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE record_type='user_setting' AND client_record_id=$1 LIMIT 1",[BUYER_PORTAL_KEY]);return q.rowCount?decryptWorkspace(q.rows[0]):[]}
+async function writeBuyerPortalStore(c,ownerId,items){const enc=encryptWorkspace(items);const q=await c.query("INSERT INTO workspace_records(user_id,record_type,client_record_id,schema_version,encryption_key_version,nonce,auth_tag,ciphertext,safe_metadata) VALUES($1,'user_setting',$2,1,1,$3,$4,$5,'{}'::jsonb) ON CONFLICT(user_id,record_type,client_record_id) DO UPDATE SET nonce=EXCLUDED.nonce,auth_tag=EXCLUDED.auth_tag,ciphertext=EXCLUDED.ciphertext,updated_at=now() RETURNING id",[ownerId,BUYER_PORTAL_KEY,enc.nonce,enc.authTag,enc.ciphertext]);await c.query("INSERT INTO audit_events(user_id,event_type,record_type,record_id) VALUES($1,'record_updated','user_setting',$2)",[ownerId,"buyer_portal_invites"]);return q.rows[0].id}
+async function handleBuyerPortal(req,res,url){
+ if(!pool||!dbReady||!workspaceKey())return dbUnavailable(res);
+ if(!rateLimit(req))return json(res,429,{error:"Too many buyer-portal requests. Try again later."});
+ if(url==="/api/buyer-portal/view"&&req.method==="GET"){
+  const token=new URL(req.url,"https://owner-finance-ai-pro-max-plus.onrender.com").searchParams.get("token")||"",p=verifyBuyerPortal(token);if(!p)return json(res,404,{error:"This private buyer link is invalid or has been revoked."});
+  try{const out=await tx(async c=>{const items=await readBuyerPortalStore(c,p.o),item=items.find(x=>x.id===p.i&&x.tokenHash===crypto.createHash("sha256").update(token).digest("hex")&&!x.revokedAt);return item?{buyerName:item.buyerName,deal:item.safeDeal,response:item.responses?.slice(-1)[0]||null}:null});if(!out)return json(res,404,{error:"This private buyer link is invalid or has been revoked."});return json(res,200,{ok:true,...out,nonBinding:true})}catch{return json(res,503,{error:"Buyer package is temporarily unavailable."})}
+ }
+ if(url==="/api/buyer-portal/respond"&&req.method==="POST"){
+  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+  let body;try{body=await readBody(req,5000)}catch(e){return json(res,400,{error:e.message})}
+  const token=String(body.token||""),choice=String(body.choice||""),notes=String(body.notes||"").trim(),p=verifyBuyerPortal(token);
+  if(!p)return json(res,404,{error:"This private buyer link is invalid or has been revoked."});
+  if(!["interested","declined","questions"].includes(choice)||notes.length>1500)return json(res,400,{error:"Choose an available response and keep notes under 1,500 characters."});
+  try{await tx(async c=>{const items=await readBuyerPortalStore(c,p.o),item=items.find(x=>x.id===p.i&&x.tokenHash===crypto.createHash("sha256").update(token).digest("hex")&&!x.revokedAt);if(!item)throw Object.assign(new Error("This private buyer link has been revoked."),{status:404});item.responses=Array.isArray(item.responses)?item.responses:[];item.responses.push({choice,notes,submittedAt:new Date().toISOString()});item.responses=item.responses.slice(-10);await writeBuyerPortalStore(c,p.o,items)});return json(res,200,{ok:true,message:"Your response was recorded and sent to the property owner. This is a non-binding expression of interest only."})}catch(e){return json(res,e.status||503,{error:e.status?e.message:"Your response could not be saved. Please try again."})}
+ }
+ const user=await currentSession(req).catch(()=>null);if(!user)return json(res,401,{error:"Sign in to manage buyer invitations."});
+ if(req.method==="GET"&&url==="/api/buyer-portal/invites"){
+  try{const items=await tx(c=>readBuyerPortalStore(c,user.id));return json(res,200,{ok:true,invites:items.map(x=>({id:x.id,dealId:x.dealId,buyerId:x.buyerId,buyerName:x.buyerName,property:x.safeDeal?.property||"",createdAt:x.createdAt,revoked:Boolean(x.revokedAt),response:x.responses?.slice(-1)[0]||null}))})}catch{return json(res,503,{error:"Buyer invitations could not be loaded."})}
+ }
+ if(req.method==="POST"&&url==="/api/buyer-portal/invite"){
+  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+  let body;try{body=await readBody(req,12000)}catch(e){return json(res,400,{error:e.message})}
+  if(body.buyerStatus!=="Active"||body.permission!=="Yes — documented opt-in")return json(res,403,{error:"Invitation blocked: buyer must be Active and have documented opt-in."});
+  const dealId=String(body.dealId||"").slice(0,100),buyerId=String(body.buyerId||"").slice(0,100),buyerName=String(body.buyerName||"").trim().slice(0,160);
+  if(!dealId||!buyerId||!buyerName||!body.safeDeal||typeof body.safeDeal!=="object")return json(res,400,{error:"A deal, buyer and buyer-safe package are required."});
+  const src=body.safeDeal,safeDeal={};for(const k of ["property","askingPrice","propertyType","condition","strategy","estimatedRent","estimatedValue","repairs","financingSummary","buyerSummary"]){if(src[k]!==undefined&&src[k]!==null){const v=String(src[k]).trim();if(v.length>1000)return json(res,400,{error:"A package field is too long."});if(v)safeDeal[k]=v}}
+  if(!safeDeal.property)return json(res,400,{error:"A property address or description is required for the buyer package."});
+  try{const inviteId=crypto.randomUUID(),payload={o:user.id,i:inviteId,n:crypto.randomBytes(32).toString("hex")},token=signBuyerPortal(payload),tokenHash=crypto.createHash("sha256").update(token).digest("hex");await tx(async c=>{const items=await readBuyerPortalStore(c,user.id);if(items.length>=500)throw Object.assign(new Error("Invitation limit reached. Revoke or archive older invitations first."),{status:409});items.push({id:inviteId,dealId,buyerId,buyerName,safeDeal,tokenHash,createdAt:new Date().toISOString(),revokedAt:null,responses:[]});await writeBuyerPortalStore(c,user.id,items)});return json(res,201,{ok:true,inviteId,url:"https://owner-finance-ai-pro-max-plus.onrender.com/buyer-portal.html?token="+encodeURIComponent(token),message:"Private buyer link created. No email or message was sent."})}catch(e){return json(res,e.status||503,{error:e.status?e.message:"Invitation could not be saved. Confirm secure cloud storage is active."})}
+ }
+ if(req.method==="POST"&&url==="/api/buyer-portal/revoke"){
+  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});let body;try{body=await readBody(req,3000)}catch(e){return json(res,400,{error:e.message})}const id=String(body.inviteId||"");if(!id)return json(res,400,{error:"Invitation ID is required."});
+  try{const changed=await tx(async c=>{const items=await readBuyerPortalStore(c,user.id),item=items.find(x=>x.id===id);if(!item)return false;if(!item.revokedAt){item.revokedAt=new Date().toISOString();await writeBuyerPortalStore(c,user.id,items)}return true});return json(res,200,{ok:true,revoked:changed})}catch{return json(res,503,{error:"Invitation could not be revoked."})}
+ }
+ return json(res,404,{error:"Unknown buyer-portal endpoint."});
+}
+
 const handleEsign=require('./anvil-signing')({json,send,readBody,originOkay,currentSession,tx,setUser,workspaceKey,encryptWorkspace,decryptWorkspace,ready:()=>Boolean(pool&&dbReady)});
 const server=http.createServer(async(req,res)=>{
  const url=(req.url||"/").split("?")[0];
  if(url==="/api/admin/provision-database")return provisionDatabase(req,res);
  if(url==="/api/integrations/ispeedtolead")return handleISpeedWebhook(req,res);
  if(req.method==="GET"&&url==="/api/health")return json(res,200,{ok:true,app:"OWNER FINANCE AI PRO MAX PLUS",aiConfigured:Boolean(process.env.OPENAI_API_KEY),rentcastConfigured:Boolean(process.env.RENTCAST_API_KEY),databaseConfigured:Boolean(pool),databaseReady:dbReady,databaseProvisioningAvailable:Boolean(process.env.ADMIN_DATABASE_URL&&String(process.env.DB_SETUP_TOKEN||"").length>=32),cloudEncryptionConfigured:Boolean(workspaceKey())});
+ if(url.startsWith("/api/buyer-portal/"))return handleBuyerPortal(req,res,url);
  if(url.startsWith("/api/esign/"))return handleEsign(req,res,url);
  if(url.startsWith("/api/auth/"))return handleAuth(req,res,url);
  if(url.startsWith("/api/workspace/"))return handleWorkspace(req,res,url);
