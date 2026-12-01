@@ -229,7 +229,7 @@ async function handleWorkspaceEvidence(req,res,user){
    const answer=(data.output||[]).flatMap(x=>x.content||[]).filter(x=>x.type==="output_text").map(x=>x.text).join("\n").trim();
    if(!answer)return json(res,502,{error:"The AI returned no document review."});
    let parsedReview;try{parsedReview=JSON.parse(answer)}catch{parsedReview={summary:answer,extractionWarning:"AI response was not valid structured JSON; review the text cautiously."}}
-   const savedReview={id:reviewKey,kind:"seller_evidence_ai_review",evidenceId,sellerLeadId:context.record.sellerLeadId,itemKey:context.record.itemKey,documentName:context.record.fileName,reviewedAt:new Date().toISOString(),model:process.env.OPENAI_MODEL||"gpt-4.1-mini",promptVersion:"seller-evidence-review-v1",format:extracted.format,truncated:extracted.truncated,pages:extracted.pages,review:parsedReview,status:"ai_reviewed",disclaimer:"AI reading assistance only. Not authentication, independent verification, title search, legal advice, or proof. Checklist status was not changed."};
+   const savedReview={id:reviewKey,kind:"seller_evidence_ai_review",evidenceId,sellerLeadId:context.record.sellerLeadId,itemKey:context.record.itemKey,documentName:context.record.fileName,reviewedAt:new Date().toISOString(),model:process.env.OPENAI_MODEL||"gpt-4.1-mini",promptVersion:"seller-evidence-review-v1",format:extracted.format,truncated:extracted.truncated,pages:extracted.pages,reviewedPages:extracted.reviewedPages||null,ocr:Boolean(extracted.ocr),ocrEngine:extracted.ocrEngine||null,review:parsedReview,status:"ai_reviewed",disclaimer:"AI reading assistance only. Not authentication, independent verification, title search, legal advice, or proof. Checklist status was not changed."};
    await tx(async c=>{
     await setUser(c,user.id);
     const enc=encryptWorkspace(savedReview);
@@ -239,7 +239,8 @@ async function handleWorkspaceEvidence(req,res,user){
   }catch(e){
    const message=String(e.message||"");
    if(/Upload the seller CRM|associated seller lead|matching checklist item/.test(message))return json(res,409,{error:message});
-   if(/supports PDF and TXT|scanned PDF|No selectable text|signature is invalid|size limit|empty/.test(message))return json(res,415,{error:message});
+   if(message.startsWith("OCR_BUSY:"))return json(res,429,{error:message.replace("OCR_BUSY: ","")});
+   if(/supports PDF|signature is invalid|size limit|empty|OCR safety limit|No readable text/.test(message))return json(res,415,{error:message});
    console.error("Evidence AI review failed:",message);
    return json(res,e.name==="TimeoutError"?504:503,{error:e.name==="TimeoutError"?"AI document review timed out. Try again later.":"The document could not be reviewed. Your original evidence file was not changed."});
   }
