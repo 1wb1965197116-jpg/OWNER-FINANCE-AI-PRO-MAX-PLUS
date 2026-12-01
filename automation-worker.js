@@ -775,6 +775,16 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
           }
         }
         if (!stopped && processed < MAX_PER_CYCLE) {
+          let buyerVerification;
+          try { buyerVerification = await claimNextBuyerVerification(userId); }
+          catch (e) { logger.error("Automation worker buyer verification claim failed:",String(e.message||e).slice(0,180)); }
+          if (buyerVerification) {
+            processed++;
+            try { const result=await processBuyerVerification(buyerVerification); await saveBuyerVerificationResult(buyerVerification,result,""); logger.info("Background public buyer evidence review completed; owner verification remains required."); }
+            catch (e) { try { await saveBuyerVerificationResult(buyerVerification,null,e.message||"Buyer verification research failed."); } catch(saveError){logger.error("Buyer verification save failed:",String(saveError.message||saveError).slice(0,180));} logger.error("Background public buyer evidence review failed:",String(e.message||e).slice(0,180)); }
+          }
+        }
+        if (!stopped && processed < MAX_PER_CYCLE) {
           try { await processCombinedEvidenceReports(userId); }
           catch (e) { logger.error("Background combined evidence report failed:",String(e.message||e).slice(0,180)); }
         }
