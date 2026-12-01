@@ -33,6 +33,6 @@ function validateEvidenceInput(body){
 function publicEvidence(record){
  const state=record.automationReview||{};
  return {id:record.id,fileName:record.fileName,type:record.type,size:record.size,addedAt:record.addedAt,storage:"cloud",itemKey:record.itemKey,
-  automation:state.status?{status:state.status,startedAt:state.startedAt||"",completedAt:state.completedAt||"",message:state.message||"",error:state.error||""}:undefined};
+  ...(state.status?{automation:{status:state.status,startedAt:state.startedAt||"",completedAt:state.completedAt||"",message:state.message||"",error:state.error||""}}:{})};
 }
 module.exports={MAX_FILE_BYTES,MAX_SELLER_FILES,MAX_SELLER_BYTES,cleanEvidenceName,decodeEvidenceDataUrl,validateEvidenceInput,publicEvidence};
