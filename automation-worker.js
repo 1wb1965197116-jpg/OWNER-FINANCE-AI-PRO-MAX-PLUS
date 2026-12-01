@@ -57,6 +57,17 @@ function isUnderwritingEligible(deal, now = Date.now()) {
   return status === "queued" || status === "running" || status === "partial" || status === "failed" || !status;
 }
 
+function isEvidenceReviewEligible(evidence, hasReview = false, now = Date.now()) {
+  if (!evidence?.id || hasReview) return false;
+  const state = evidence.automationReview || {};
+  if (["completed", "needs_manual_scanned_pdf"].includes(state.status)) return false;
+  const started = Date.parse(state.startedAt || 0) || 0;
+  const completed = Date.parse(state.completedAt || 0) || 0;
+  if (state.status === "running" && now - started < STALE_RUNNING_MS) return false;
+  if (state.status === "failed" && now - completed < RETRY_FAILED_MS) return false;
+  return !state.status || ["queued", "running", "failed"].includes(state.status);
+}
+
 function calculateMetrics(d) {
   const num = v => Number(v) || 0;
   const price=num(d.asking),arv=num(d.arv),rep=num(d.repairs),down=num(d.down),rate=num(d.rate)/1200,years=num(d.years)||30,loan=Math.max(0,price-down),n=years*12;
@@ -306,17 +317,6 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
     return result;
   }
 
-
-  function isEvidenceReviewEligible(evidence, hasReview = false, now = Date.now()) {
-    if (!evidence?.id || hasReview) return false;
-    const state = evidence.automationReview || {};
-    if (["completed", "needs_manual_scanned_pdf"].includes(state.status)) return false;
-    const started = Date.parse(state.startedAt || 0) || 0;
-    const completed = Date.parse(state.completedAt || 0) || 0;
-    if (state.status === "running" && now - started < STALE_RUNNING_MS) return false;
-    if (state.status === "failed" && now - completed < RETRY_FAILED_MS) return false;
-    return !state.status || ["queued", "running", "failed"].includes(state.status);
-  }
 
   async function claimNextEvidenceReview(userId) {
     return tx(async c => {
