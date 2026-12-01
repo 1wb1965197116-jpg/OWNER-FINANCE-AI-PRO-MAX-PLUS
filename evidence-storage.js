@@ -6,10 +6,10 @@ const MAX_SELLER_BYTES=1200*1024;
 const ALLOWED_TYPES=new Set(["application/pdf","image/png","image/jpeg","text/plain"]);
 
 function cleanEvidenceName(value){
- return String(value||"evidence").replace(/[\\/\\x00-\\x1f\\x7f]/g,"").trim().slice(0,140)||"evidence";
+ return String(value||"evidence").replace(/[\/\\\x00-\x1f\x7f]/g,"").trim().slice(0,140)||"evidence";
 }
 function decodeEvidenceDataUrl(value,declaredType){
- const match=String(value||"").match(/^data:(application\\/pdf|image\\/png|image\\/jpeg|text\\/plain);base64,([A-Za-z0-9+/]+={0,2})$/);
+ const match=String(value||"").match(/^data:(application\/pdf|image\/png|image\/jpeg|text\/plain);base64,([A-Za-z0-9+/]+={0,2})$/);
  if(!match)throw new Error("Evidence must be a base64 PDF, PNG, JPEG or plain-text file.");
  const type=match[1],encoded=match[2];
  if(declaredType&&declaredType!==type)throw new Error("The file type does not match its uploaded content.");
