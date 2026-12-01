@@ -326,11 +326,11 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
       const crm = await readRecord(c,userId,CRM_KEY);
       if (!Array.isArray(crm)) return null;
       const reviewRows = await c.query("SELECT client_record_id,nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='diligence' AND safe_metadata->>'kind'='seller_evidence_ai_review'", [userId]);
-      const reviewed = new Set(reviewRows.map(row => {
+      const reviewed = new Set(reviewRows.rows.map(row => {
         const review = decryptWorkspace(row);
         return String(review?.evidenceId || "");
       }));
-      for (const row of evidenceRows) {
+      for (const row of evidenceRows.rows) {
         const evidence = decryptWorkspace(row);
         if (!evidence || !evidence.sellerLeadId || reviewed.has(String(evidence.id))) continue;
         if (!isEvidenceReviewEligible(evidence,false)) continue;
@@ -413,8 +413,8 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
       const evidenceRows = await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='diligence' AND safe_metadata->>'kind'='seller_qualification_evidence'",[userId]);
       const reviewRows = await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='diligence' AND safe_metadata->>'kind'='seller_evidence_ai_review'",[userId]);
       const reportRows = await c.query("SELECT client_record_id,nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='diligence' AND safe_metadata->>'kind'='seller_evidence_combined_report'",[userId]);
-      const evidence = evidenceRows.map(decryptWorkspace).filter(Boolean);
-      const reviews = reviewRows.map(decryptWorkspace).filter(Boolean);
+      const evidence = evidenceRows.rows.map(row=>decryptWorkspace(row)).filter(Boolean);
+      const reviews = reviewRows.rows.map(row=>decryptWorkspace(row)).filter(Boolean);
       const leads = new Map(crm.map(x=>[String(x?.id||""),x]));
       const output = [];
       for (const leadId of new Set(evidence.map(x=>String(x.sellerLeadId||"")))) {
@@ -423,7 +423,7 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
         if (!leadId || !docs.length || docReviews.length!==docs.length) continue;
         const fingerprint = crypto.createHash("sha256").update(docReviews.map(x=>String(x.evidenceId)+":"+String(x.reviewedAt)).sort().join("|")).digest("hex");
         const reportId = "seller-evidence-report:"+leadId;
-        const existingRow = reportRows.find(x=>x.client_record_id===reportId);
+        const existingRow = reportRows.rows.find(x=>x.client_record_id===reportId);
         const existing = existingRow ? decryptWorkspace(existingRow) : null;
         if (existing?.sourceFingerprint===fingerprint) continue;
         const lead = leads.get(leadId);
