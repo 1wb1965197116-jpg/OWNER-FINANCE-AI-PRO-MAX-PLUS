@@ -165,3 +165,12 @@ test("worker automatically reviews public buyer evidence but preserves owner app
  assert.match(agents,/Needs owner verification/);
  assert.doesNotMatch(worker,/sendgrid|twilio|stripe\.transfers|envelope/i);
 });
+
+test("deal package UI links public research candidates to the originating property without qualifying them",()=>{
+ const discovery=fs.readFileSync(path.join(__dirname,"..","buyer-discovery.js"),"utf8");
+ const agents=fs.readFileSync(path.join(__dirname,"..","agents.js"),"utf8");
+ assert.match(discovery,/dealId:String\(deal\.id\|\|""\)/);
+ assert.match(agents,/Public research candidates for this property/);
+ assert.match(agents,/Research lead only/);
+ assert.match(agents,/Public research leads are not qualified buyers/);
+});
