@@ -88,3 +88,12 @@ test("buyer verification accepts only returned source URLs and never claims proo
  const empty=parseBuyerVerificationOutput(JSON.stringify({summary:"No evidence",sourceUrls:["https://fake.example"]}),sources);
  assert.equal(empty.status,"no_reliable_evidence");
 });
+
+test("discovered public buyer candidates retain the originating deal link and do not invent a market",()=>{
+ const candidate=normalizeBuyerResearchCandidates([{companyName:"Example Capital",sourceUrl:"https://example.com/buy",evidenceOfBuying:"Public acquisition page"}],[{url:"https://example.com/buy",title:"Acquisitions"}],{id:"deal-42",address:"1 Main St, Jackson, NJ"});
+ assert.equal(candidate.length,1);
+ assert.equal(candidate[0].dealId,"deal-42");
+ assert.equal(candidate[0].propertyAddress,"1 Main St, Jackson, NJ");
+ assert.equal(candidate[0].marketServed,"Not established");
+ assert.equal(candidate[0].status,"unverified");
+});
