@@ -53,7 +53,7 @@ async function extractRenderedPdfPages(renderedPages){
  for(let i=0;i<renderedPages.length;i++){
   const page=renderedPages[i];
   if(Number(page.pageNumber)!==i+1||Number(page.totalPages)!==totalPages)throw new Error("Scanned PDF pages must be supplied in page order.");
-  const match=String(page.dataUrl||"").match(/^data:image\\/(?:jpeg|png);base64,([A-Za-z0-9+/]+={0,2})$/);
+  const match=String(page.dataUrl||"").match(/^data:image\/(?:jpeg|png);base64,([A-Za-z0-9+/]+={0,2})$/);
   if(!match)throw new Error("A rendered PDF page image is invalid.");
   const bytes=Buffer.from(match[1],"base64");
   if(!bytes.length||bytes.length>250*1024)throw new Error("Each rendered PDF page must be 250 KB or smaller.");
@@ -63,7 +63,7 @@ async function extractRenderedPdfPages(renderedPages){
   pageBuffers.push(bytes);
  }
  const texts=await recognizeImages(pageBuffers);
- const text=texts.map((value,i)=>"[Page "+(i+1)+"] "+value).join("\\n").slice(0,MAX_REVIEW_CHARS);
+ const text=texts.map((value,i)=>"[Page "+(i+1)+"] "+value).join("\n").slice(0,MAX_REVIEW_CHARS);
  return {text,truncated:totalPages>renderedPages.length,pages:totalPages,reviewedPages:renderedPages.length,format:"SCANNED_PDF_OCR",ocr:true,ocrEngine:"Tesseract.js"};
 }
 async function extractEvidenceText(record){
