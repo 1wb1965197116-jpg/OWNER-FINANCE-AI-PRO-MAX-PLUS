@@ -61,6 +61,7 @@ function queueSellerLeadUnderwriting(s){
   try{persist();saveStore(CRMKEY,sellerLeads)}catch(err){deals=deals.filter(x=>x.id!==d.id);return}
  }
  queueAutoUnderwriting(d);
+ queueAutoSellerScreen(s);
 }
 function normalizeListingAddress(value){return String(value||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim()}
 function findDuplicateListing(source){if(!source)return null;const listingId=String(source.listingId||"").trim().toLowerCase(),mls=String(source.mlsNumber||"").trim().toLowerCase(),address=normalizeListingAddress(source.address);return deals.find(d=>{const old=d.listingSource||{},oldId=String(old.listingId||"").trim().toLowerCase(),oldMls=String(old.mlsNumber||"").trim().toLowerCase();if(listingId&&oldId&&listingId===oldId)return true;if(mls&&oldMls&&mls===oldMls)return true;return address&&normalizeListingAddress(d.address)===address})||null}
@@ -383,6 +384,7 @@ document.getElementById("readPortfolio").onclick=()=>{
 
 const CRMKEY="ofpmplus_seller_crm_v1",BUYERKEY="ofpmplus_buyer_room_v1",AUTOKEY="ofpmplus_autopilot_v1";
 let sellerLeads=readStore(CRMKEY),buyerOffers=readStore(BUYERKEY),autopilotOn=localStorage.getItem(AUTOKEY)==="true";
+let sellerScreenQueue=Promise.resolve();
 function readStore(k){try{return JSON.parse(localStorage.getItem(k)||"[]")}catch{return[]}}
 function saveStore(k,v){localStorage.setItem(k,JSON.stringify(v))}
 function dateLabel(v){if(!v)return"Not scheduled";const d=new Date(v);return Number.isNaN(d.getTime())?"Invalid date":d.toLocaleString()}
@@ -408,6 +410,20 @@ async function screenSellerLead(id,button){
   s.aiScreening={status:"completed",review,completedAt:new Date().toISOString(),model:result.model||"",error:""};
  }catch(err){s.aiScreening={...(s.aiScreening||{}),status:"failed",error:String(err.message||err).slice(0,300),completedAt:new Date().toISOString()}}
  saveStore(CRMKEY,sellerLeads);renderSellerCRM();
+}
+function queueAutoSellerScreen(s){
+ if(!s||!s.id||["queued","running","completed"].includes(s.aiScreening?.status))return;
+ s.aiScreening={status:"queued",queuedAt:new Date().toISOString(),error:""};
+ saveStore(CRMKEY,sellerLeads);
+ try{renderSellerCRM()}catch{}
+ sellerScreenQueue=sellerScreenQueue.then(async()=>{
+  const current=sellerLeads.find(x=>x.id===s.id);
+  if(!current||current.aiScreening?.status!=="queued")return;
+  await screenSellerLead(current.id,null);
+ }).catch(err=>{
+  const current=sellerLeads.find(x=>x.id===s.id);
+  if(current){current.aiScreening={...(current.aiScreening||{}),status:"failed",error:String(err.message||err).slice(0,300),completedAt:new Date().toISOString()};saveStore(CRMKEY,sellerLeads);try{renderSellerCRM()}catch{}}
+ });
 }
 function renderSellerCRM(){
  const q=document.getElementById("sellerQueue"),sel=document.getElementById("sellerLogSelect");if(!q||!sel)return;
