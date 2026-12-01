@@ -5,6 +5,7 @@ const path=require("node:path");
 const crypto=require("node:crypto");
 const {BUYER_KEY,saveMerged}=require("./buyer-cloud-merge");
 const {normalizeIncomingLead,isDuplicateLead}=require("./lead-ingest");
+const {findEligibleBuyer}=require("./buyer-eligibility");
 const {promisify}=require("node:util");
 const {Pool}=require("pg");
 const PORT=Number(process.env.PORT||3000),ROOT=__dirname;
@@ -265,12 +266,11 @@ async function handleBuyerPortal(req,res,url){
  if(req.method==="POST"&&url==="/api/buyer-portal/invite"){
   if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
   let body;try{body=await readBody(req,12000)}catch(e){return json(res,400,{error:e.message})}
-  if(body.buyerStatus!=="Active"||body.permission!=="Yes — documented opt-in")return json(res,403,{error:"Invitation blocked: buyer must be Active and have documented opt-in."});
-  const dealId=String(body.dealId||"").slice(0,100),buyerId=String(body.buyerId||"").slice(0,100),buyerName=String(body.buyerName||"").trim().slice(0,160);
-  if(!dealId||!buyerId||!buyerName||!body.safeDeal||typeof body.safeDeal!=="object")return json(res,400,{error:"A deal, buyer and buyer-safe package are required."});
+  const dealId=String(body.dealId||"").trim().slice(0,100),buyerId=String(body.buyerId||"").trim().slice(0,100);
+  if(!dealId||!buyerId||!body.safeDeal||typeof body.safeDeal!=="object"||Array.isArray(body.safeDeal))return json(res,400,{error:"A deal, buyer and buyer-safe package are required."});
   const src=body.safeDeal,safeDeal={};for(const k of ["property","askingPrice","propertyType","condition","strategy","estimatedRent","estimatedValue","repairs","financingSummary","buyerSummary"]){if(src[k]!==undefined&&src[k]!==null){const v=String(src[k]).trim();if(v.length>1000)return json(res,400,{error:"A package field is too long."});if(v)safeDeal[k]=v}}
   if(!safeDeal.property)return json(res,400,{error:"A property address or description is required for the buyer package."});
-  try{const inviteId=crypto.randomUUID(),payload={o:user.id,i:inviteId,n:crypto.randomBytes(32).toString("hex")},token=signBuyerPortal(payload),tokenHash=crypto.createHash("sha256").update(token).digest("hex");await tx(async c=>{const items=await readBuyerPortalStore(c,user.id);if(items.length>=500)throw Object.assign(new Error("Invitation limit reached. Revoke or archive older invitations first."),{status:409});items.push({id:inviteId,dealId,buyerId,buyerName,safeDeal,tokenHash,createdAt:new Date().toISOString(),revokedAt:null,responses:[]});await writeBuyerPortalStore(c,user.id,items)});return json(res,201,{ok:true,inviteId,url:"https://owner-finance-ai-pro-max-plus.onrender.com/buyer-portal.html?token="+encodeURIComponent(token),message:"Private buyer link created. No email or message was sent."})}catch(e){return json(res,e.status||503,{error:e.status?e.message:"Invitation could not be saved. Confirm secure cloud storage is active."})}
+  try{const inviteId=crypto.randomUUID(),payload={o:user.id,i:inviteId,n:crypto.randomBytes(32).toString("hex")},token=signBuyerPortal(payload),tokenHash=crypto.createHash("sha256").update(token).digest("hex");await tx(async c=>{await setUser(c,user.id);await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["buyer-collection:"+user.id]);const buyerRow=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' AND client_record_id=$2 FOR UPDATE",[user.id,BUYER_KEY]);const buyer=findEligibleBuyer(buyerRow.rowCount?decryptWorkspace(buyerRow.rows[0]):[],buyerId);if(!buyer)throw Object.assign(new Error("Invitation blocked: the buyer must exist in encrypted cloud records, be Active, and have documented opt-in. Merge the verified buyer profile to cloud and try again."),{status:403});const buyerName=String(buyer.company||buyer.name||"Buyer").trim().slice(0,160);const items=await readBuyerPortalStore(c,user.id);if(items.length>=500)throw Object.assign(new Error("Invitation limit reached. Revoke or archive older invitations first."),{status:409});items.push({id:inviteId,dealId,buyerId,buyerName,safeDeal,tokenHash,createdAt:new Date().toISOString(),revokedAt:null,responses:[]});await writeBuyerPortalStore(c,user.id,items)});return json(res,201,{ok:true,inviteId,url:"https://owner-finance-ai-pro-max-plus.onrender.com/buyer-portal.html?token="+encodeURIComponent(token),message:"Private buyer link created. No email or message was sent."})}catch(e){return json(res,e.status||503,{error:e.status?e.message:"Invitation could not be saved. Confirm secure cloud storage is active."})}
  }
  if(req.method==="POST"&&url==="/api/buyer-portal/review"){
   if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
