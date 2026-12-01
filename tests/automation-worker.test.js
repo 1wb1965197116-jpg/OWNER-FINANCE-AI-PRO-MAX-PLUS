@@ -3,7 +3,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
-const {parseQualificationChecklist,isScreeningEligible,buildSellerScreeningPrompt}=require("../automation-worker");
+const {parseQualificationChecklist,isScreeningEligible,isUnderwritingEligible,calculateMetrics,buildSellerScreeningPrompt}=require("../automation-worker");
 
 test("persistent seller worker retries new leads and stale interrupted jobs only",()=>{
  const now=Date.now();
@@ -35,10 +35,37 @@ test("worker screening prompt treats the lead as data and forbids external actio
  assert.match(prompt,/owner alone controls status changes and all external contact/i);
 });
 
+test("background underwriting only claims addressed deals and retries recoverable work",()=>{
+ const now=Date.now();
+ assert.equal(isUnderwritingEligible({id:"no-address"},now),false);
+ assert.equal(isUnderwritingEligible({id:"new",address:"10 Main St"},now),true);
+ assert.equal(isUnderwritingEligible({id:"done",address:"10 Main St",autoUnderwriting:{status:"complete"}},now),false);
+ assert.equal(isUnderwritingEligible({id:"busy",address:"10 Main St",autoUnderwriting:{status:"running",startedAt:new Date(now-60000).toISOString()}},now),false);
+ assert.equal(isUnderwritingEligible({id:"stale",address:"10 Main St",autoUnderwriting:{status:"running",startedAt:new Date(now-11*60*1000).toISOString()}},now),true);
+ assert.equal(isUnderwritingEligible({id:"retry",address:"10 Main St",autoUnderwriting:{status:"partial",completedAt:new Date(now-16*60*1000).toISOString()}},now),true);
+});
+
+test("background deal calculator uses only supplied inputs",()=>{
+ const m=calculateMetrics({asking:"200000",down:"20000",rate:"6",years:"30",expenses:"500",rent:"2200",arv:"250000",repairs:"10000",closing:"5000"});
+ assert.equal(Math.round(m.loan),180000);
+ assert.equal(Math.round(m.monthly),Math.round(m.payment+500));
+ assert.equal(m.cash,35000);
+ assert.equal(m.equity,35000);
+ assert.equal(m.cashflow,2200-m.monthly);
+});
+
 test("server starts and drains the persistent worker only after secure database readiness",()=>{
  const server=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8");
  assert.match(server,/require\(["']\.\/automation-worker["']\)/);
  assert.match(server,/dbReady&&workspaceKey\(\)&&process\.env\.OPENAI_API_KEY/);
  assert.match(server,/worker\.start\(\)/);
  assert.match(server,/automationWorkerStop\(\)/);
+});
+
+test("server-side worker writes only internal underwriting fields and has no outbound contact or money actions",()=>{
+ const worker=fs.readFileSync(path.join(__dirname,"..","automation-worker.js"),"utf8");
+ assert.match(worker,/Automatically queued after seller screening/);
+ assert.match(worker,/Background property underwriting/);
+ assert.match(worker,/Never contact anyone, send offers, sign documents or move money/);
+ assert.doesNotMatch(worker,/sendgrid|twilio|stripe\.transfers|envelope/i);
 });
