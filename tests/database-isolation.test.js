@@ -56,3 +56,7 @@ test("workspace record reads and activity writes include explicit owner predicat
   assert.match(server,/UPDATE workspace_records SET nonce=\$1,auth_tag=\$2,ciphertext=\$3,updated_at=now\(\) WHERE user_id=\$4 AND record_type='user_setting' AND client_record_id=\$5/);
   assert.match(server,/SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=\$1 AND record_type='user_setting' AND client_record_id=\$2 LIMIT 1",\[u\.rows\[0\]\.id,clientId\]\)/);
 });
+
+test("cloud record deletion is explicitly restricted to the authenticated owner",()=>{
+  assert.match(server,/DELETE FROM workspace_records WHERE user_id=\$1 AND record_type='user_setting' AND client_record_id=\$2 RETURNING id",\[user\.id,id\]\)/);
+});
