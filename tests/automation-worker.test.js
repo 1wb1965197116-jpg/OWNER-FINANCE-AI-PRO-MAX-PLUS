@@ -130,7 +130,7 @@ test("worker runs source-cited buyer discovery only after deal package preparati
  assert.match(worker,/deal\.buyerDiscovery/);
  assert.match(app,/ofpmplus_buyer_research_leads_v1/);
  assert.match(agents,/buyerResearchInbox/);
- assert.match(agents,/Load for verification/);
+ assert.match(agents,/Load for owner verification/);
  assert.match(html,/Automatic buyer research inbox/);
  assert.match(worker,/Public research only\. Candidates are not verified buyers/);
 });
@@ -158,7 +158,7 @@ test("worker automatically reviews public buyer evidence but preserves owner app
  assert.match(worker,/claimNextBuyerVerification/);
  assert.match(worker,/processBuyerVerification/);
  assert.match(worker,/parseBuyerVerificationOutput/);
- assert.match(worker,/ownerVerificationRequired:true/);
+ assert.match(worker,/ownerVerificationRequired\s*=\s*true/);
  assert.match(worker,/proof of funds or lender confirmation/);
  assert.match(worker,/owner verification remains required/);
  assert.match(agents,/Public evidence reviewed — owner verification required/);
