@@ -230,11 +230,11 @@ async function handleBuyerPortal(req,res,url){
   const token=String(body.token||""),choice=String(body.choice||""),notes=String(body.notes||"").trim(),p=verifyBuyerPortal(token);
   if(!p)return json(res,404,{error:"This private buyer link is invalid or has been revoked."});
   if(!["interested","declined","questions"].includes(choice)||notes.length>1500)return json(res,400,{error:"Choose an available response and keep notes under 1,500 characters."});
-  try{await tx(async c=>{const items=await readBuyerPortalStore(c,p.o),item=items.find(x=>x.id===p.i&&x.tokenHash===crypto.createHash("sha256").update(token).digest("hex")&&!x.revokedAt);if(!item)throw Object.assign(new Error("This private buyer link has been revoked."),{status:404});item.responses=Array.isArray(item.responses)?item.responses:[];item.responses.push({choice,notes,submittedAt:new Date().toISOString()});item.responses=item.responses.slice(-10);await writeBuyerPortalStore(c,p.o,items)});return json(res,200,{ok:true,message:"Your response was recorded and sent to the property owner. This is a non-binding expression of interest only."})}catch(e){return json(res,e.status||503,{error:e.status?e.message:"Your response could not be saved. Please try again."})}
+  try{await tx(async c=>{const items=await readBuyerPortalStore(c,p.o),item=items.find(x=>x.id===p.i&&x.tokenHash===crypto.createHash("sha256").update(token).digest("hex")&&!x.revokedAt);if(!item)throw Object.assign(new Error("This private buyer link has been revoked."),{status:404});item.responses=Array.isArray(item.responses)?item.responses:[];item.responses.push({choice,notes,submittedAt:new Date().toISOString()});item.responses=item.responses.slice(-10);await writeBuyerPortalStore(c,p.o,items)});return json(res,200,{ok:true,message:"Your response was recorded. The property owner can review it in the app. This is a non-binding expression of interest only; no offer or agreement was made."})}catch(e){return json(res,e.status||503,{error:e.status?e.message:"Your response could not be saved. Please try again."})}
  }
  const user=await currentSession(req).catch(()=>null);if(!user)return json(res,401,{error:"Sign in to manage buyer invitations."});
  if(req.method==="GET"&&url==="/api/buyer-portal/invites"){
-  try{const items=await tx(c=>readBuyerPortalStore(c,user.id));return json(res,200,{ok:true,invites:items.map(x=>({id:x.id,dealId:x.dealId,buyerId:x.buyerId,buyerName:x.buyerName,property:x.safeDeal?.property||"",createdAt:x.createdAt,revoked:Boolean(x.revokedAt),response:x.responses?.slice(-1)[0]||null}))})}catch{return json(res,503,{error:"Buyer invitations could not be loaded."})}
+  try{const items=await tx(c=>readBuyerPortalStore(c,user.id));return json(res,200,{ok:true,invites:items.map(x=>({id:x.id,dealId:x.dealId,buyerId:x.buyerId,buyerName:x.buyerName,property:x.safeDeal?.property||"",createdAt:x.createdAt,revoked:Boolean(x.revokedAt),response:x.responses?.slice(-1)[0]||null,ownerReview:x.ownerReview||null}))})}catch{return json(res,503,{error:"Buyer invitations could not be loaded."})}
  }
  if(req.method==="POST"&&url==="/api/buyer-portal/invite"){
   if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
@@ -245,6 +245,29 @@ async function handleBuyerPortal(req,res,url){
   const src=body.safeDeal,safeDeal={};for(const k of ["property","askingPrice","propertyType","condition","strategy","estimatedRent","estimatedValue","repairs","financingSummary","buyerSummary"]){if(src[k]!==undefined&&src[k]!==null){const v=String(src[k]).trim();if(v.length>1000)return json(res,400,{error:"A package field is too long."});if(v)safeDeal[k]=v}}
   if(!safeDeal.property)return json(res,400,{error:"A property address or description is required for the buyer package."});
   try{const inviteId=crypto.randomUUID(),payload={o:user.id,i:inviteId,n:crypto.randomBytes(32).toString("hex")},token=signBuyerPortal(payload),tokenHash=crypto.createHash("sha256").update(token).digest("hex");await tx(async c=>{const items=await readBuyerPortalStore(c,user.id);if(items.length>=500)throw Object.assign(new Error("Invitation limit reached. Revoke or archive older invitations first."),{status:409});items.push({id:inviteId,dealId,buyerId,buyerName,safeDeal,tokenHash,createdAt:new Date().toISOString(),revokedAt:null,responses:[]});await writeBuyerPortalStore(c,user.id,items)});return json(res,201,{ok:true,inviteId,url:"https://owner-finance-ai-pro-max-plus.onrender.com/buyer-portal.html?token="+encodeURIComponent(token),message:"Private buyer link created. No email or message was sent."})}catch(e){return json(res,e.status||503,{error:e.status?e.message:"Invitation could not be saved. Confirm secure cloud storage is active."})}
+ }
+ if(req.method==="POST"&&url==="/api/buyer-portal/review"){
+  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+  let body;try{body=await readBody(req,4000)}catch(e){return json(res,400,{error:e.message})}
+  const id=String(body.inviteId||""),decision=String(body.decision||""),notes=String(body.notes||"").trim();
+  if(!id||!["approve_followup","decline","request_information"].includes(decision)||notes.length>1000)return json(res,400,{error:"Choose a valid owner-review decision and keep notes under 1,000 characters."});
+  try{
+   const result=await tx(async c=>{
+    const items=await readBuyerPortalStore(c,user.id),item=items.find(x=>x.id===id);
+    if(!item)return null;
+    if(item.revokedAt)throw Object.assign(new Error("This buyer link has been revoked."),{status:409});
+    const latest=item.responses?.slice(-1)[0];
+    if(!latest)throw Object.assign(new Error("There is no buyer response to review yet."),{status:409});
+    item.ownerReview={decision,notes,reviewedAt:new Date().toISOString(),buyerResponseAt:latest.submittedAt||null};
+    item.reviewHistory=Array.isArray(item.reviewHistory)?item.reviewHistory:[];
+    item.reviewHistory.push(item.ownerReview);
+    item.reviewHistory=item.reviewHistory.slice(-20);
+    await writeBuyerPortalStore(c,user.id,items);
+    return item.ownerReview;
+   });
+   if(!result)return json(res,404,{error:"Buyer invitation not found."});
+   return json(res,200,{ok:true,ownerReview:result,message:"Owner review decision saved. This does not accept an offer, authorize an external message, or create a contract."});
+  }catch(e){return json(res,e.status||503,{error:e.status?e.message:"Owner review decision could not be saved."})}
  }
  if(req.method==="POST"&&url==="/api/buyer-portal/revoke"){
   if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});let body;try{body=await readBody(req,3000)}catch(e){return json(res,400,{error:e.message})}const id=String(body.inviteId||"");if(!id)return json(res,400,{error:"Invitation ID is required."});
