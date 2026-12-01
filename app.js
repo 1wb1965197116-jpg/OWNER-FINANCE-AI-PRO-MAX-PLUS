@@ -453,6 +453,7 @@ async function refreshSellerEvidenceFromCloud(s,item){
   byId.set(String(ev.id),{...(byId.get(String(ev.id))||{}),...next});
  }
  item.evidence=[...byId.values()];
+ try{const report=await cloudApi("/api/workspace/evidence/report?sellerLeadId="+encodeURIComponent(s.id));item.combinedReport=report.report}catch{}
  saveStore(CRMKEY,sellerLeads);renderSellerCRM();
 }
 async function uploadSellerEvidenceToCloud(s,item,ev){
