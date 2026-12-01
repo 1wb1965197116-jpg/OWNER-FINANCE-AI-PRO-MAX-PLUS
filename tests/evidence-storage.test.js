@@ -50,7 +50,7 @@ test("server evidence endpoints encrypt diligence records and constrain every re
  assert.match(server,/record_type='diligence'/);
  assert.match(server,/WHERE user_id=\$1 AND record_type='diligence' AND client_record_id=\$2/);
  assert.match(server,/safe_metadata->>'kind'='seller_qualification_evidence'/);
- assert.match(server,/pg_advisory_xact_lock/);
+ assert.match(server,/pg_advisory_xact_lock/);assert.match(server,/ofpmplus_seller_crm_v1/);assert.match(server,/not uniquely present in your encrypted cloud CRM/);
  assert.match(server,/MAX_SELLER_FILES/);assert.match(server,/MAX_SELLER_BYTES/);
 });
 test("seller checklist UI distinguishes encrypted cloud files from local-only copies",()=>{
