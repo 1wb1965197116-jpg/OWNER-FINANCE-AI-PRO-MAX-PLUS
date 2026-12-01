@@ -10,7 +10,7 @@ test("TXT evidence is decoded with bounded character output",async()=>{
  const out=await extractEvidenceText({type:"text/plain",dataBase64:Buffer.from(text).toString("base64")});
  assert.equal(out.text,text);assert.equal(out.format,"TXT");assert.equal(out.truncated,false);
 });
-test("unsupported image formats are not falsely described as OCR reviewed",async()=>{
+test("malformed image data is rejected before OCR",async()=>{
  await assert.rejects(()=>extractEvidenceText({type:"image/png",dataBase64:Buffer.from("not a png").toString("base64")}),/size limit|signature/);
 });
 test("empty, malformed UTF-8 and oversized content are rejected",async()=>{
@@ -58,16 +58,14 @@ test("seller CRM exposes a manual combined report action without automatic verif
  assert.match(app,/api\/workspace\/evidence\/report/);
 });
 
-test("OCR extraction is bounded and supports image evidence plus scanned PDF fallback",()=>{
+test("OCR extraction is bounded for uploaded images",()=>{
  const review=fs.readFileSync(path.join(__dirname,"..","document-review.js"),"utf8");
- assert.match(review,/MAX_OCR_PAGES=5/);
  assert.match(review,/MAX_OCR_PIXELS=6\*1024\*1024/);
  assert.match(review,/createWorker\("eng",1/);
- assert.match(review,/page\.render\(/);
  assert.match(review,/IMAGE_OCR/);
- assert.match(review,/PDF_OCR/);
+ assert.match(review,/dimensions exceed the OCR safety limit/);
  assert.match(review,/Another document is being processed/);
- assert.match(review,/OCR may misread names, numbers, dates and legal terms/);
+ assert.match(review,/OCR may misread names, numbers, dates, signatures and legal terms/);
 });
 test("server stores OCR provenance and handles bounded OCR capacity",()=>{
  const server=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8");
