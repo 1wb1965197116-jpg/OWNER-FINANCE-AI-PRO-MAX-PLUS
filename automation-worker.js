@@ -650,9 +650,10 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
       .slice(0,20);
     const matches = ranked.map(({b,m})=>({
       buyerId:b.id,buyer:b.company||b.name||"Buyer not named",
-      email:b.email||"",phone:b.phone||"",matchScore:m.score,complete:m.complete,
-      matchLabel:m.complete?"Criteria match":"Possible match — details missing",
-      why:m.why||[],unknown:m.unknown||[],
+      email:b.email||"",phone:b.phone||"",matchScore:m.score,scorePercent:Number(m.scorePercent)||0,complete:m.complete,
+      matchLabel:m.tier|| (m.complete?"Criteria match":"Possible match — details missing"),
+      fitTier:m.tier||"Possible fit — information missing",assessedCriteria:Number(m.assessedCriteria)||0,totalCriteria:Number(m.totalCriteria)||7,
+      why:m.why||[],unknown:m.unknown||[],conflicts:m.conflicts||[],
       contactStatus:b.status==="Do not contact"||["No","Opted out"].includes(b.permission)
         ?"Blocked — do not contact"
         :b.status==="Active"&&b.permission==="Yes — documented opt-in"
@@ -673,7 +674,7 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
       source:d.intakeSource||d.source||"Not recorded",
       importantUnknowns:["Actual rent roll and leases","Property taxes, insurance, utilities, HOA and operating expenses","Inspection, title, liens and ownership authority","Verified buyer funding and final financing terms"]
     };
-    const buyerMatches=matches.map(({buyer,email,matchLabel,matchScore,why,unknown,contactStatus})=>({buyer,email,matchLabel,matchScore,why,unknown,contactStatus}));
+    const buyerMatches=matches.map(({buyer,email,matchLabel,matchScore,scorePercent,fitTier,assessedCriteria,totalCriteria,why,unknown,conflicts,contactStatus})=>({buyer,email,matchLabel,matchScore,scorePercent,fitTier,assessedCriteria,totalCriteria,why,unknown,conflicts,contactStatus}));
     const preparedPackage={...packageFacts,buyerMatches,proposedBuyerTerms:"Not generated until verified buyer requirements and owner-approved pricing are available."};
     const summary=ranked.length
       ?matches.length+" potential buyer matches found; "+eligible+" meet saved criteria, Active status and documented opt-in. No buyer has been contacted."
