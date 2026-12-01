@@ -108,8 +108,27 @@
    const d=currentDeals().find(x=>x.id===btn.dataset.flowView),f=d?.disposition;if(!d||!f)return;
    const box=host.querySelector('[data-flow-detail="'+CSS.escape(d.id)+'"]');if(!box)return;
    box.classList.toggle("hidden");
-   if(!box.classList.contains("hidden"))box.innerHTML='<p><b>AI disposition review</b></p><p>'+esc(f.aiReview||"Not available yet").replace(/\n/g,"<br>")+'</p><p><b>Buyer shortlist</b></p>'+(f.matches||[]).map(m=>'<p>'+esc(m.buyer)+' — '+esc(m.matchLabel)+' · '+esc(m.contactStatus)+' · '+esc(m.why.join(", "))+'</p>').join("")+'<p><b>Package facts</b></p><pre class="draft">'+esc(JSON.stringify(f.package,null,2))+'</pre><p class="notice">No buyer was contacted. This package is a draft. Buyer eligibility and contact permission must be verified, and you must approve any external communication.</p>';
+   if(!box.classList.contains("hidden"))box.innerHTML='<p><b>AI disposition review</b></p><p>'+esc(f.aiReview||"Not available yet").replace(/\n/g,"<br>")+'</p><p><b>Buyer shortlist</b></p>'+(f.matches||[]).map(m=>'<div class="crm-card"><div><b>'+esc(m.buyer)+'</b><small>'+esc(m.matchLabel)+' · '+esc(m.contactStatus)+'</small><small>'+esc((m.why||[]).join(", "))+'</small></div>'+(m.contactStatus==="Eligible for owner-reviewed outreach"?'<div class="actions"><button class="textbtn" data-buyer-invite="'+esc(d.id)+'" data-buyer-id="'+esc(m.buyerId)+'">Create private buyer link</button></div>':"")+'</div>').join("")+'<p><b>Package facts</b></p><pre class="draft">'+esc(JSON.stringify(f.package,null,2))+'</pre><p class="notice">No buyer was contacted. This package is a draft. Buyer eligibility and contact permission must be verified, and you must approve any external communication.</p>';
+   box.querySelectorAll("[data-buyer-invite]").forEach(b=>b.onclick=()=>createBuyerPortalInvite(b.dataset.buyerInvite,b.dataset.buyerId,b));
   });
+ }
+
+ async function createBuyerPortalInvite(dealId,buyerId,button){
+  const d=currentDeals().find(x=>x.id===dealId),buyer=buyerProfiles.find(x=>x.id===buyerId);
+  if(!d||!buyer||buyer.status!=="Active"||buyer.permission!=="Yes — documented opt-in"){el("agentOutreachNotice").textContent="Invitation blocked. Confirm Active status and documented opt-in.";return}
+  button.disabled=true;button.textContent="Creating link…";
+  const terms=[];if(d.down)terms.push("Down payment: "+money(d.down));if(d.rate)terms.push("Interest rate: "+d.rate+"%");if(d.years)terms.push("Amortization: "+d.years+" years");if(d.balloon)terms.push("Balloon: "+d.balloon+" years");
+  const safeDeal={property:d.address||"",askingPrice:d.asking?money(d.asking):"",propertyType:d.propertyType||"",condition:d.condition||"",strategy:d.strategy||"",estimatedRent:d.rent?money(d.rent)+" / month (estimate)":(d.rentcast?.rent?.rent?money(d.rentcast.rent.rent)+" / month (RentCast estimate)":""),estimatedValue:d.arv?money(d.arv)+" (estimate)":"",repairs:d.repairs?money(d.repairs)+" (estimate)":"",financingSummary:terms.join(" · ")||"Not provided",buyerSummary:"Preliminary opportunity summary only. Figures and terms require independent verification. This is not an offer or contract."};
+  try{const r=await fetch("/api/buyer-portal/invite",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({dealId,buyerId,buyerName:buyer.company||buyer.name||"Buyer",buyerStatus:buyer.status,permission:buyer.permission,safeDeal})}),data=await r.json();if(!r.ok)throw new Error(data.error||"Could not create buyer link.");let copied=false;try{await navigator.clipboard.writeText(data.url);copied=true}catch{}el("agentOutreachNotice").textContent=copied?"Private buyer link copied. No email or message was sent.":"Private buyer link created. Copy the URL shown below. No message was sent.";el("agentDraftOutput").textContent=data.url;await renderBuyerPortalInvites()}
+  catch(e){el("agentOutreachNotice").textContent=e.message}
+  finally{button.disabled=false;button.textContent="Create private buyer link"}
+ }
+ async function renderBuyerPortalInvites(){
+  const host=el("buyerPortalInvites");if(!host)return;
+  try{const r=await fetch("/api/buyer-portal/invites",{cache:"no-store"}),data=await r.json();if(!r.ok)throw new Error(data.error||"Sign in to manage private buyer links.");const items=data.invites||[];if(!items.length){host.className="empty";host.textContent="No private buyer invitations have been created.";return}
+   host.className="crm-list";host.innerHTML=items.slice().reverse().map(x=>'<div class="crm-card"><div><b>'+esc(x.buyerName)+' · '+esc(x.property||"Property")+'</b><small>Created '+esc(new Date(x.createdAt).toLocaleString())+'</small><small>'+(x.revoked?"Link revoked":x.response?"Buyer response: "+esc(x.response.choice)+" · "+esc(x.response.submittedAt?new Date(x.response.submittedAt).toLocaleString():""):"Awaiting buyer response")+'</small>'+(x.response?.notes?'<small>Buyer notes: '+esc(x.response.notes)+'</small>':"")+'</div><div>'+(x.revoked?'<span class="crm-flag">Revoked</span>':'<button class="textbtn" data-portal-revoke="'+esc(x.id)+'">Revoke link</button>')+'</div></div>').join("");
+   host.querySelectorAll("[data-portal-revoke]").forEach(b=>b.onclick=async()=>{if(!confirm("Revoke this private buyer link?"))return;b.disabled=true;try{const q=await fetch("/api/buyer-portal/revoke",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({inviteId:b.dataset.portalRevoke})}),v=await q.json();if(!q.ok)throw new Error(v.error||"Could not revoke link.");await renderBuyerPortalInvites()}catch(e){el("agentOutreachNotice").textContent=e.message;b.disabled=false}});
+  }catch(e){host.className="empty";host.textContent=e.message+" Secure cloud storage and owner sign-in are required."}
  }
  async function autoPrepareDealFlow(d){
   if(!d||!d.id||d.disposition?.status==="ready"||d.disposition?.status==="reviewing")return;
@@ -144,7 +163,7 @@
   el("runAgentTeam").addEventListener("click",runAgentTeam);
   window.addEventListener("ofpm:buyer-profiles-updated",renderMatches);
   renderBuyers();renderMatches();renderOutreach();
-  renderAutoDealFlow();
+  renderAutoDealFlow();renderBuyerPortalInvites();
   currentDeals().filter(d=>d.autoUnderwriting&&(d.autoUnderwriting.status==="complete"||d.autoUnderwriting.status==="partial")&&!d.disposition).forEach(d=>autoPrepareDealFlow(d));
   document.querySelectorAll('[data-view="agents"]').forEach(x=>x.addEventListener("click",()=>{setTimeout(()=>{renderMatches();renderBuyers();renderOutreach()},0)}));
  }
