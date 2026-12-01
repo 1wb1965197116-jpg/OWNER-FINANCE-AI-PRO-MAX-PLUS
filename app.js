@@ -439,7 +439,7 @@ function renderSellerEvidenceReview(review){
 }
 async function renderScannedPdfEvidence(ev,button){
  const stored=await cloudApi("/api/workspace/evidence/"+encodeURIComponent(ev.id));
- const match=String(stored.evidence?.dataUrl||"").match(/^data:application\\/pdf;base64,([A-Za-z0-9+/]+={0,2})$/);
+ const match=String(stored.evidence?.dataUrl||"").match(/^data:application\/pdf;base64,([A-Za-z0-9+/]+={0,2})$/);
  if(!match)throw new Error("The encrypted PDF could not be opened for page rendering.");
  const raw=atob(match[1]),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
  const pdfjs=await import("/vendor/pdfjs/pdf.mjs");pdfjs.GlobalWorkerOptions.workerSrc="/vendor/pdfjs/pdf.worker.mjs";
