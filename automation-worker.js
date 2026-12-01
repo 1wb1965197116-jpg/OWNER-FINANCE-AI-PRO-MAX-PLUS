@@ -661,7 +661,15 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
     }));
     const eligible = ranked.filter(({b,m})=>m.complete&&b.status==="Active"&&b.permission==="Yes — documented opt-in").length;
     const d=job.deal,rc=d.rentcast||{};
+    const buyerCoverage={
+      savedBuyerProfiles:job.buyers.length,
+      potentialCriteriaMatches:ranked.length,
+      completeCriteriaMatches:matches.filter(x=>x.complete).length,
+      strongCriteriaFits:matches.filter(x=>String(x.fitTier||"").startsWith("Strong")).length,
+      activeWithDocumentedOptInAndCompleteCriteria:eligible
+    };
     const packageFacts={
+      buyerCoverage,
       property:d.address||"Not provided",askingPrice:d.asking||"Not provided",
       propertyType:d.propertyType||"Not provided",condition:d.condition||"Not provided",
       strategy:d.strategy||"Not provided",estimatedRent:d.rent||"Not provided",
