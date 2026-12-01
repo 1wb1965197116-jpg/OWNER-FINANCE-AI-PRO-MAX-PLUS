@@ -2,7 +2,7 @@ services:
   - type: web
     name: owner-finance-ai-pro-max-plus
     runtime: node
-    buildCommand: npm install
+    buildCommand: npm install --omit=optional
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
