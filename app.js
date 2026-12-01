@@ -824,12 +824,12 @@ if(copyDbConnection)copyDbConnection.onclick=async()=>{
  catch{field.focus();field.select();document.getElementById("dbProvisionStatus").textContent="Select the full connection string and copy it, then paste directly into Render DATABASE_URL."}
 };
 async function cloudRefresh(){const badge=document.getElementById("cloudAccountBadge"),notReady=document.getElementById("cloudNotReady"),login=document.getElementById("cloudLoginPanel"),bootstrap=document.getElementById("cloudBootstrapPanel"),sync=document.getElementById("cloudSyncControls"),signed=document.getElementById("cloudSignedIn");if(!badge)return;try{const health=await cloudApi("/api/health");if(!health.databaseConfigured){badge.textContent="Not activated";notReady.classList.remove("hidden");login.classList.add("hidden");return}if(!health.databaseReady){badge.textContent="Database security setup required";login.classList.add("hidden");if(dbProvisionPanel&&health.databaseProvisioningAvailable)dbProvisionPanel.classList.remove("hidden");notReady.textContent="The database connection exists, but secure account access remains locked until the restricted database role and row-level security are verified.";notReady.classList.remove("hidden");return}if(dbProvisionPanel)dbProvisionPanel.classList.add("hidden");if(!health.cloudEncryptionConfigured){badge.textContent="Encryption key needed";notReady.textContent="Database detected, but cloud storage is not ready until WORKSPACE_ENCRYPTION_KEY is configured securely in Render. Do not upload data yet.";notReady.classList.remove("hidden");login.classList.add("hidden");return}const status=await cloudApi("/api/auth/status");notReady.classList.add("hidden");login.classList.remove("hidden");bootstrap.classList.toggle("hidden",!status.bootstrapAvailable);const me=await cloudApi("/api/auth/me");if(me.authenticated){badge.textContent="Signed in";signed.textContent="Signed in as "+me.user.email;signed.classList.remove("hidden");sync.classList.remove("hidden");document.getElementById("cloudLogout").classList.remove("hidden");document.getElementById("cloudLogin").classList.add("hidden")}else{badge.textContent=status.initialized?"Sign in required":"Owner setup available";signed.classList.add("hidden");sync.classList.add("hidden");document.getElementById("cloudLogout").classList.add("hidden");document.getElementById("cloudLogin").classList.remove("hidden")}}catch(e){badge.textContent="Service not ready";notReady.textContent=e.message;notReady.classList.remove("hidden")}}
-const cloudLoginButton=document.getElementById("cloudLogin");if(cloudLoginButton)cloudLoginButton.onclick=async()=>{try{await cloudApi("/api/auth/login",{method:"POST",body:JSON.stringify({email:document.getElementById("cloudEmail").value,password:document.getElementById("cloudPassword").value})});document.getElementById("cloudPassword").value="";await cloudRefresh();refreshCloudDealAutomation();refreshImportedSellerLeads().finally(()=>resumeSellerAssemblyLine());
+const cloudLoginButton=document.getElementById("cloudLogin");if(cloudLoginButton)cloudLoginButton.onclick=async()=>{try{await cloudApi("/api/auth/login",{method:"POST",body:JSON.stringify({email:document.getElementById("cloudEmail").value,password:document.getElementById("cloudPassword").value})});document.getElementById("cloudPassword").value="";await cloudRefresh();refreshCloudDealAutomation().finally(()=>refreshImportedSellerLeads().finally(()=>resumeSellerAssemblyLine()));
 setInterval(()=>{if(document.visibilityState==="visible")refreshImportedSellerLeads()},60000);
 window.addEventListener("focus",refreshImportedSellerLeads);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refreshImportedSellerLeads()});
 if(!window.__ofpmLeadPolling){window.__ofpmLeadPolling=true;window.setInterval(()=>{if(!document.hidden)refreshImportedSellerLeads()},90000)}
-deals.filter(d=>d&&d.autoUnderwriting&&["queued","running"].includes(d.autoUnderwriting.status)).forEach(d=>queueAutoUnderwriting(d,true));
+deals.filter(d=>d&&!d.sellerLeadId&&d.autoUnderwriting&&["queued","running"].includes(d.autoUnderwriting.status)).forEach(d=>queueAutoUnderwriting(d,true));
 cloudSetStatus("Signed in. Your local data has not been uploaded yet.")}catch(e){cloudSetStatus(e.message,true)}};
 const showSignUp=document.getElementById("showSignUp"),signupPanel=document.getElementById("signupPanel");if(showSignUp)showSignUp.onclick=()=>{signupPanel.classList.toggle("hidden");if(!signupPanel.classList.contains("hidden"))document.getElementById("signupEmail").value=document.getElementById("cloudEmail").value};
 const createSignUp=document.getElementById("createSignUp");if(createSignUp)createSignUp.onclick=async()=>{const status=document.getElementById("signupStatus"),a=document.getElementById("signupPassword"),b=document.getElementById("signupConfirm"),email=document.getElementById("signupEmail").value;if(a.value!==b.value){status.textContent="Passwords do not match.";return}createSignUp.disabled=true;status.textContent="Creating account…";try{const d=await cloudApi("/api/auth/signup",{method:"POST",body:JSON.stringify({email,displayName:document.getElementById("signupName").value,password:a.value})});a.value="";b.value="";document.getElementById("cloudEmail").value=email;status.textContent=d.message}catch(e){status.textContent=e.message}finally{createSignUp.disabled=false}};
@@ -844,6 +844,7 @@ document.getElementById("forgotPasswordPanel").addEventListener("toggle",()=>{if
 document.getElementById("sendResetLink").onclick=async()=>{const status=document.getElementById("resetLinkStatus");status.textContent="Requesting reset link…";try{const d=await cloudApi("/api/auth/forgot-password",{method:"POST",body:JSON.stringify({email:document.getElementById("resetEmail").value})});status.textContent=d.message}catch(e){status.textContent=e.message}};
 document.getElementById("finishReset").onclick=async()=>{const a=document.getElementById("resetNewPassword"),b=document.getElementById("resetConfirmPassword");if(a.value!==b.value){cloudSetStatus("Passwords do not match.",true);return}try{const d=await cloudApi("/api/auth/reset-password",{method:"POST",body:JSON.stringify({token:resetToken,password:a.value})});a.value="";b.value="";resetToken="";document.getElementById("resetPasswordPanel").classList.add("hidden");await cloudRefresh();cloudSetStatus(d.message)}catch(e){cloudSetStatus(e.message,true)}};
 cloudRefresh();
+refreshCloudDealAutomation().finally(()=>resumeSellerAssemblyLine());
 if(!window.__ofpmCloudAutomationPolling){
  window.__ofpmCloudAutomationPolling=true;
  window.setInterval(()=>{if(!document.hidden)refreshCloudDealAutomation()},45000);
@@ -1006,6 +1007,34 @@ async function refreshCloudDealAutomation(){
  try{
   const me=await cloudApi("/api/auth/me");if(!me.authenticated)return;
   const data=await cloudApi("/api/workspace/sync");
+  const crmRecord=data.records.find(r=>r.key===CRMKEY);
+  if(crmRecord&&Array.isArray(crmRecord.value)){
+   const localById=new Map(sellerLeads.filter(x=>x&&x.id).map(x=>[String(x.id),x]));
+   const stamp=x=>Date.parse(x||0)||0;let crmChanged=false;
+   for(const cloudLead of crmRecord.value){
+    if(!cloudLead||!cloudLead.id)continue;
+    let local=localById.get(String(cloudLead.id));
+    if(!local){local={...cloudLead};sellerLeads.push(local);localById.set(String(local.id),local);crmChanged=true;continue}
+    if(cloudLead.convertedDealId&&!local.convertedDealId){local.convertedDealId=cloudLead.convertedDealId;crmChanged=true}
+    const cloudScreen=cloudLead.aiScreening,localScreen=local.aiScreening;
+    if(cloudScreen&&stamp(cloudScreen.completedAt||cloudScreen.startedAt)>=stamp(localScreen?.completedAt||localScreen?.startedAt)){
+     const oldItems=Array.isArray(localScreen?.qualificationChecklist)?localScreen.qualificationChecklist:[];
+     const oldByKey=new Map(oldItems.map(x=>[String(x.key||""),x]));
+     const incoming=Array.isArray(cloudScreen.qualificationChecklist)?cloudScreen.qualificationChecklist:[];
+     const merged=incoming.map(item=>{
+      const old=oldByKey.get(String(item.key||""));
+      return old?.status==="verified"&&old.verifiedBy==="owner"
+       ?{...item,status:"verified",verifiedBy:"owner",verifiedAt:old.verifiedAt||"",ownerNote:old.ownerNote||""}
+       :{...item,ownerNote:old?.ownerNote||item.ownerNote||""};
+     });
+     const keys=new Set(merged.map(x=>String(x.key||"")));
+     for(const old of oldItems)if(old?.key&&!keys.has(String(old.key)))merged.push(old);
+     local.aiScreening={...cloudScreen,qualificationChecklist:merged};
+     crmChanged=true;
+    }
+   }
+   if(crmChanged){saveStore(CRMKEY,sellerLeads);renderSellerCRM();renderMotivatedLeads()}
+  }
   const workspace=data.records.find(r=>r.key==="ofpmplus_workspace_v1");
   let changed=false;const updatedIds=[];
   if(workspace&&Array.isArray(workspace.value)){
