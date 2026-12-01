@@ -3,7 +3,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
-const {MAX_REVIEW_BYTES,MAX_REVIEW_CHARS,imageDimensions,extractEvidenceText,buildDocumentReviewInput}=require("../document-review");
+const {MAX_REVIEW_BYTES,MAX_REVIEW_CHARS,imageDimensions,extractEvidenceText,extractRenderedPdfPages,buildDocumentReviewInput}=require("../document-review");
 
 test("TXT evidence is decoded with bounded character output",async()=>{
  const text="Seller-provided lease notes and rent amount.";
@@ -86,4 +86,31 @@ test("PNG and JPEG dimensions are parsed before OCR to block oversized images",(
  const jpg=Buffer.alloc(24);jpg.set([255,216,255,192,0,17,8,0,80,0,120],0);
  assert.deepEqual(imageDimensions("image/jpeg",jpg),{height:80,width:120});
  assert.throws(()=>imageDimensions("image/png",Buffer.from("bad")),/signature/);
+});
+
+test("scanned PDF page OCR enforces page count, ordering and image payload limits before OCR",async()=>{
+ await assert.rejects(()=>extractRenderedPdfPages([]),/1 to 4 rendered pages/);
+ await assert.rejects(()=>extractRenderedPdfPages(Array.from({length:5},(_,i)=>({pageNumber:i+1,totalPages:5,dataUrl:"data:image/jpeg;base64,AA=="}))),/1 to 4 rendered pages/);
+ await assert.rejects(()=>extractRenderedPdfPages([{pageNumber:1,totalPages:21,dataUrl:"data:image/jpeg;base64,AA=="}]),/page count is invalid/);
+ await assert.rejects(()=>extractRenderedPdfPages([{pageNumber:2,totalPages:2,dataUrl:"data:image/jpeg;base64,AA=="}]),/page order/);
+ await assert.rejects(()=>extractRenderedPdfPages([{pageNumber:1,totalPages:1,dataUrl:"not-an-image"}]),/image is invalid/);
+ await assert.rejects(()=>extractRenderedPdfPages([{pageNumber:1,totalPages:1,dataUrl:"data:image/jpeg;base64,"+"A".repeat(350000)}]),/250 KB or smaller/);
+});
+test("scanned PDF OCR provenance is included in the AI reading prompt",()=>{
+ const input=buildDocumentReviewInput({checklistItem:"Verify lease",documentName:"scan.pdf",documentText:"[Page 1] Monthly rent is stated.",format:"SCANNED_PDF_OCR",truncated:true,pages:9,reviewedPages:4,ocr:true});
+ assert.equal(input.extraction.ocr,true);assert.equal(input.extraction.pages,9);assert.equal(input.extraction.reviewedPages,4);
+ assert.match(input.extraction.ocrWarning,/misread names/);
+});
+test("scanned PDF OCR is owner-scoped and PDF.js is served only from local installed assets",()=>{
+ const server=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8");
+ const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
+ const review=fs.readFileSync(path.join(__dirname,"..","document-review.js"),"utf8");
+ assert.match(server,/extractRenderedPdfPages\(reviewBody\.renderedPages\)/);
+ assert.match(server,/readBody\(req,1500\*1024\)/);
+ assert.match(server,/node_modules","pdfjs-dist","build",vendorFile/);
+ assert.match(server,/vendor\/pdfjs\/pdf\.worker\.mjs/);
+ assert.match(app,/import\("\/vendor\/pdfjs\/pdf\.mjs"\)/);
+ assert.match(app,/first 4 pages/);
+ assert.match(review,/format:"SCANNED_PDF_OCR"/);
+ assert.match(review,/2\*1024\*1024/);
 });
