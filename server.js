@@ -254,6 +254,7 @@ async function handleBuyerPortal(req,res,url){
  }
  if(url==="/api/buyer-portal/respond"&&req.method==="POST"){
   if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+  if(!rateLimit(req))return json(res,429,{error:"Too many buyer responses from this connection. Please wait 15 minutes and try again."});
   let body;try{body=await readBody(req,5000)}catch(e){return json(res,400,{error:e.message})}
   const token=String(body.token||""),choice=String(body.choice||""),notes=String(body.notes||"").trim(),p=verifyBuyerPortal(token);
   if(!p)return json(res,404,{error:"This private buyer link is invalid or has been revoked."});
