@@ -21,3 +21,15 @@ test('inactive, opted-out, unrecorded and duplicate buyer IDs are blocked',()=>{
  const duplicate={id:'b',status:'Active',permission:DOCUMENTED_OPT_IN};
  assert.equal(findEligibleBuyer([duplicate,{...duplicate}],'b'),null);
 });
+
+test('buyer invitation route ignores browser eligibility claims and checks encrypted owner buyer records',()=>{
+ const server=require('node:fs').readFileSync('server.js','utf8');
+ const start=server.indexOf('if(req.method==="POST"&&url==="/api/buyer-portal/invite")');
+ const end=server.indexOf('if(req.method==="POST"&&url==="/api/buyer-portal/review")',start);
+ assert.ok(start>=0&&end>start);
+ const route=server.slice(start,end);
+ assert.match(route,/findEligibleBuyer\(buyerRow\.rowCount\?decryptWorkspace\(buyerRow\.rows\[0\]\):\[\],buyerId\)/);
+ assert.match(route,/buyer-collection:/);
+ assert.doesNotMatch(route,/body\.buyerStatus|body\.permission/);
+ assert.match(route,/buyer\.company\|\|buyer\.name/);
+});
