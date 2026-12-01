@@ -114,6 +114,6 @@ test("background disposition uses encrypted cloud buyers and never initiates out
  assert.match(worker,/matchBuyer\(b,job\.deal\)/);
  assert.match(worker,/buyerFingerprint/);
  assert.match(worker,/No buyer has been contacted/);
- assert.match(worker,/Do not contact anyone, send anything, make offers, sign documents or move money/);
+ assert.match(worker,/Never contact anyone, send anything, make offers, sign documents or move money/);
  assert.match(worker,/Background buyer matching and deal package completed/);
 });
