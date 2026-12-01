@@ -247,7 +247,7 @@ async function appendDealActivity(c,ownerId,dealId,event){
 }
 async function handleBuyerPortal(req,res,url){
  if(!pool||!dbReady||!workspaceKey())return dbUnavailable(res);
- if(!rateLimit(req))return json(res,429,{error:"Too many buyer-portal requests. Try again later."});
+ if(url!=="/api/buyer-portal/respond"&&!rateLimit(req))return json(res,429,{error:"Too many buyer-portal requests. Try again later."});
  if(url==="/api/buyer-portal/view"&&req.method==="GET"){
   const token=new URL(req.url,"https://owner-finance-ai-pro-max-plus.onrender.com").searchParams.get("token")||"",p=verifyBuyerPortal(token);if(!p)return json(res,404,{error:"This private buyer link is invalid or has been revoked."});
   try{const out=await tx(async c=>{const items=await readBuyerPortalStore(c,p.o),item=items.find(x=>x.id===p.i&&x.tokenHash===crypto.createHash("sha256").update(token).digest("hex")&&!x.revokedAt);return item?{buyerName:item.buyerName,deal:item.safeDeal,response:item.responses?.slice(-1)[0]||null}:null});if(!out)return json(res,404,{error:"This private buyer link is invalid or has been revoked."});return json(res,200,{ok:true,...out,nonBinding:true})}catch{return json(res,503,{error:"Buyer package is temporarily unavailable."})}
