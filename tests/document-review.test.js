@@ -114,3 +114,29 @@ test("scanned PDF OCR is owner-scoped and PDF.js is served only from local insta
  assert.match(review,/format:"SCANNED_PDF_OCR"/);
  assert.match(review,/2\*1024\*1024/);
 });
+
+test("seller assembly line automatically resumes leads, evidence reviews and combined reports",()=>{
+ const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
+ assert.match(app,/async function resumeSellerAssemblyLine\(\)/);
+ assert.match(app,/for\(const lead of sellerLeads\)queueSellerLeadUnderwriting\(lead\)/);
+ assert.match(app,/queueAutoSellerEvidenceReview\(s,item,cloudEvidence\)/);
+ assert.match(app,/queueAutoCombinedSellerReport\(latest\)/);
+ assert.match(app,/refreshSellerEvidenceFromCloud\(lead,item\)/);
+ assert.match(app,/screeningCompletedAt/);
+ assert.match(app,/Assembly line:/);
+});
+test("buyer disposition refreshes automatically when underwriting or buyer profiles change",()=>{
+ const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
+ const agents=fs.readFileSync(path.join(__dirname,"..","agents.js"),"utf8");
+ assert.match(app,/ofpm:deal-underwritten/);
+ assert.match(agents,/async function autoPrepareDealFlow\(d,force=false\)/);
+ assert.match(agents,/underwritingCompletedAt/);
+ assert.match(agents,/currentDeals\(\)\.filter\(d=>\["complete","partial"\]\.includes\(d\.autoUnderwriting\?\.status\)\)\.forEach\(d=>autoPrepareDealFlow\(d,true\)\)/);
+});
+test("assembly line never automatically contacts sellers or sends offers",()=>{
+ const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
+ const agents=fs.readFileSync(path.join(__dirname,"..","agents.js"),"utf8");
+ assert.match(app,/Never contact the seller, change workflow stages, make an offer/);
+ assert.match(agents,/Do not contact anyone, send anything, make offers, sign, or move money/);
+ assert.match(agents,/Owner approval is mandatory/);
+});
