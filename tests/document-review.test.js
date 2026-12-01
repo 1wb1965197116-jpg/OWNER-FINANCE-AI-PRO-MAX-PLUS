@@ -3,7 +3,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
-const {MAX_REVIEW_BYTES,MAX_REVIEW_CHARS,extractEvidenceText,buildDocumentReviewInput}=require("../document-review");
+const {MAX_REVIEW_BYTES,MAX_REVIEW_CHARS,imageDimensions,extractEvidenceText,buildDocumentReviewInput}=require("../document-review");
 
 test("TXT evidence is decoded with bounded character output",async()=>{
  const text="Seller-provided lease notes and rent amount.";
@@ -78,4 +78,12 @@ test("seller UI offers image and PDF OCR review with accuracy warnings",()=>{
  assert.match(app,/image\/png/);
  assert.match(app,/OCR-assisted PNG\/JPG reading/);
  assert.match(app,/OCR warning: optical character recognition can misread/);
+});
+
+test("PNG and JPEG dimensions are parsed before OCR to block oversized images",()=>{
+ const png=Buffer.alloc(24);Buffer.from([137,80,78,71,13,10,26,10]).copy(png,0);png.writeUInt32BE(100,16);png.writeUInt32BE(80,20);
+ assert.deepEqual(imageDimensions("image/png",png),{width:100,height:80});
+ const jpg=Buffer.alloc(20);jpg.set([255,216,255,192,0,17,8,0,80,0,120],0);
+ assert.deepEqual(imageDimensions("image/jpeg",jpg),{height:80,width:120});
+ assert.throws(()=>imageDimensions("image/png",Buffer.from("bad")),/signature/);
 });
