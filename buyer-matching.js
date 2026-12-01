@@ -1,7 +1,7 @@
 'use strict';
 (function(root){
  const norm=v=>String(v??"").normalize("NFKD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim();
- const list=v=>Array.isArray(v)?v.flatMap(x=>String(x??"").split(/[,;|\n]+/)):String(v??"").split(/[,;|\\n]+/);
+ const list=v=>Array.isArray(v)?v.flatMap(x=>String(x??"").split(/[,;|\n]+/)):String(v??"").split(/[,;|\n]+/);
  const tokens=v=>list(v).map(norm).filter(Boolean);
  const hasAny=(hay,needles)=>needles.some(n=>n&&hay.includes(n));
  const locationParts=d=>({
