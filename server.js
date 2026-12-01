@@ -9,6 +9,7 @@ const {findEligibleBuyer}=require("./buyer-eligibility");
 const {parseCookies,originOkay}=require("./request-security");
 const {promisify}=require("node:util");
 const {Pool}=require("pg");
+const {validateEvidenceInput,publicEvidence,MAX_SELLER_FILES,MAX_SELLER_BYTES}=require("./evidence-storage");
 const PORT=Number(process.env.PORT||3000),ROOT=__dirname;
 const scrypt=promisify(crypto.scrypt);
 const MIME={".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8",".json":"application/json; charset=utf-8",".svg":"image/svg+xml"};
@@ -105,11 +106,90 @@ function preserveCloudDealActivity(incoming,existing){
  }
  return incoming;
 }
+async function handleWorkspaceEvidence(req,res,user){
+ const base="/api/workspace/evidence",parsed=new URL(req.url||"/", "http://localhost");
+ if(req.method==="GET"&&parsed.pathname===base){
+  const sellerLeadId=String(parsed.searchParams.get("sellerLeadId")||"");
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(sellerLeadId))return json(res,400,{error:"A valid seller lead identifier is required."});
+  try{
+   const evidence=await tx(async c=>{
+    await setUser(c,user.id);
+    const q=await c.query("SELECT client_record_id,nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='diligence' AND safe_metadata->>'kind'='seller_qualification_evidence' ORDER BY created_at ASC",[user.id]);
+    return q.rows.map(row=>decryptWorkspace(row)).filter(x=>x&&x.sellerLeadId===sellerLeadId).map(publicEvidence);
+   });
+   return json(res,200,{ok:true,evidence});
+  }catch(e){console.error("Evidence list failed:",e.message);return json(res,503,{error:"Cloud evidence could not be loaded."})}
+ }
+ if(req.method==="POST"&&parsed.pathname===base){
+  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+  if(!rateLimit(req))return json(res,429,{error:"Evidence upload limit reached. Wait 15 minutes and try again."});
+  let body;try{body=await readBody(req,450*1024)}catch(e){return json(res,400,{error:e.message})}
+  let input;try{input=validateEvidenceInput(body)}catch(e){return json(res,400,{error:e.message})}
+  const id=crypto.randomUUID(),addedAt=new Date().toISOString();
+  const record={id,sellerLeadId:input.sellerLeadId,itemKey:input.itemKey,fileName:input.fileName,type:input.type,size:input.size,addedAt,dataBase64:input.dataBase64};
+  try{
+   const saved=await tx(async c=>{
+    await setUser(c,user.id);
+    await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["diligence-evidence:"+user.id+":"+input.sellerLeadId]);
+    const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='diligence' AND safe_metadata->>'kind'='seller_qualification_evidence'",[user.id]);
+    const existing=q.rows.map(row=>decryptWorkspace(row)).filter(x=>x&&x.sellerLeadId===input.sellerLeadId);
+    const total=existing.reduce((n,x)=>n+(Number(x.size)||0),0);
+    if(existing.length>=MAX_SELLER_FILES)throw new Error("This seller lead already has the maximum of 4 cloud evidence files.");
+    if(existing.filter(x=>x.itemKey===input.itemKey).length>=MAX_SELLER_FILES)throw new Error("This checklist item already has the maximum of 4 cloud evidence files.");
+    if(total+input.size>MAX_SELLER_BYTES)throw new Error("This seller lead's cloud evidence limit is 1.2 MB total.");
+    const encrypted=encryptWorkspace(record);
+    await c.query("INSERT INTO workspace_records(user_id,record_type,client_record_id,schema_version,encryption_key_version,nonce,auth_tag,ciphertext,safe_metadata) VALUES($1,'diligence',$2,1,1,$3,$4,$5,$6::jsonb)",[user.id,id,encrypted.nonce,encrypted.authTag,encrypted.ciphertext,JSON.stringify({kind:"seller_qualification_evidence",mimeType:input.type,size:input.size})]);
+    await c.query("INSERT INTO audit_events(user_id,event_type,record_type,record_id) VALUES($1,'record_created','diligence',$2)",[user.id,id]);
+    return publicEvidence(record);
+   });
+   return json(res,201,{ok:true,evidence:saved,encryptedAtRest:true});
+  }catch(e){
+   const message=String(e.message||"");
+   if(message.includes("maximum of 4")||message.includes("maximum of 4 cloud")||message.includes("1.2 MB"))return json(res,409,{error:message});
+   console.error("Evidence upload failed:",message);
+   return json(res,503,{error:"Evidence could not be saved to encrypted cloud storage. Your local copy was not changed."});
+  }
+ }
+ const match=parsed.pathname.match(/^\/api\/workspace\/evidence\/([0-9a-f-]{36})$/i);
+ if(match&&req.method==="GET"){
+  const id=match[1];
+  try{
+   const record=await tx(async c=>{
+    await setUser(c,user.id);
+    const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='diligence' AND client_record_id=$2 AND safe_metadata->>'kind'='seller_qualification_evidence' LIMIT 1",[user.id,id]);
+    return q.rowCount?decryptWorkspace(q.rows[0]):null;
+   });
+   if(!record)return json(res,404,{error:"Evidence file was not found in this account."});
+   return json(res,200,{ok:true,evidence:{...publicEvidence(record),dataUrl:"data:"+record.type+";base64,"+record.dataBase64}});
+  }catch(e){console.error("Evidence download failed:",e.message);return json(res,503,{error:"Evidence file could not be retrieved."})}
+ }
+ if(match&&req.method==="DELETE"){
+  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+  if(!rateLimit(req))return json(res,429,{error:"Evidence removal limit reached. Wait 15 minutes and try again."});
+  const id=match[1];
+  try{
+   const deleted=await tx(async c=>{
+    await setUser(c,user.id);
+    const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='diligence' AND client_record_id=$2 AND safe_metadata->>'kind'='seller_qualification_evidence' FOR UPDATE",[user.id,id]);
+    if(!q.rowCount)return false;
+    const record=decryptWorkspace(q.rows[0]);
+    await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["diligence-evidence:"+user.id+":"+record.sellerLeadId]);
+    const d=await c.query("DELETE FROM workspace_records WHERE user_id=$1 AND record_type='diligence' AND client_record_id=$2 RETURNING id",[user.id,id]);
+    if(d.rowCount)await c.query("INSERT INTO audit_events(user_id,event_type,record_type,record_id) VALUES($1,'record_deleted','diligence',$2)",[user.id,id]);
+    return d.rowCount>0;
+   });
+   return json(res,200,{ok:true,deleted});
+  }catch(e){console.error("Evidence delete failed:",e.message);return json(res,503,{error:"Evidence file could not be removed."})}
+ }
+ return json(res,405,{error:"Method not allowed."});
+}
+
 async function handleWorkspace(req,res,url){
  if(!pool||!dbReady)return dbUnavailable(res);
  if(!workspaceKey())return json(res,503,{error:"Cloud storage is not activated. The server-side encryption key must be configured after database setup."});
  let user;try{user=await currentSession(req)}catch{return json(res,503,{error:"Account service temporarily unavailable."})}
  if(!user)return json(res,401,{error:"Sign in before using encrypted cloud storage."});
+ if(url==="/api/workspace/evidence"||url.startsWith("/api/workspace/evidence/"))return handleWorkspaceEvidence(req,res,user);
  if(req.method==="GET"&&url==="/api/workspace/sync"){
   try{const records=await tx(async c=>{await setUser(c,user.id);const q=await c.query("SELECT client_record_id,nonce,auth_tag,ciphertext,updated_at FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' ORDER BY updated_at ASC",[user.id]);return q.rows.map(row=>({key:row.client_record_id,value:decryptWorkspace(row),updatedAt:row.updated_at}))});return json(res,200,{ok:true,count:records.length,records})}catch(e){console.error("Cloud restore failed:",e.message);return json(res,503,{error:"Cloud records could not be decrypted. Verify the encryption key and key version."})}
  }
