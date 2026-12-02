@@ -253,7 +253,32 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
     return { status:"completed", rentcast:{source:"RentCast",retrievedAt:new Date().toISOString(),rent:responses[0].ok?compact(data[0],"rent"):null,value:responses[1].ok?compact(data[1],"price"):null,notice:"Automated estimates are not verified lease income, an appraisal, inspection, or guaranteed market value."} };
   }
 
-  function sellerContext(seller) {
+  
+function buildSellerDealLinkage(seller,deal){
+ if(!seller||!deal?.sellerLeadId||String(seller.id)!==String(deal.sellerLeadId))return {status:"unlinked",sellerLeadId:String(deal?.sellerLeadId||""),warning:"Seller lead could not be uniquely matched. Seller statements and evidence must not be attached to this property until the owner resolves the link."};
+ const checklist=Array.isArray(seller.aiScreening?.qualificationChecklist)?seller.aiScreening.qualificationChecklist:[];
+ const verified=checklist.filter(x=>x?.status==="verified"&&x?.verifiedBy==="owner").length;
+ const evidence=checklist.reduce((n,x)=>n+(Array.isArray(x?.evidence)?x.evidence.length:0),0);
+ const mismatches=[];
+ const compare=(sellerValue,dealValue,label)=>{const a=String(sellerValue??"").trim(),b=String(dealValue??"").trim();if(a&&b&&a.toLowerCase()!==b.toLowerCase())mismatches.push(label+" differs between seller lead and property record; owner review required.");};
+ compare(seller.address,deal.address,"Property address");
+ compare(seller.price,deal.asking,"Asking price");
+ return {
+  status:"linked",sellerLeadId:String(seller.id),sellerName:String(seller.name||""),sellerContactOnFile:Boolean(seller.phone||seller.email),
+  contactPermission:String(seller.permission||"Not recorded"),preferredContact:String(seller.contact||"Not recorded"),
+  sellerReportedAddress:String(seller.address||""),propertyAddress:String(deal.address||""),
+  sellerReportedPrice:String(seller.price||""),propertyAskingPrice:String(deal.asking||""),
+  sellerFinancingInterest:String(seller.finance||"Not recorded"),sellerSituation:String(seller.situation||"Not recorded"),
+  screeningStatus:String(seller.aiScreening?.status||"not screened"),screeningPriority:String(seller.aiScreening?.priority||"unknown"),
+  screeningCompletedAt:String(seller.aiScreening?.completedAt||""),ownerAttestedChecklistItems:verified,
+  checklistItemsNeedingReview:Math.max(0,checklist.length-verified),attachedEvidenceItems:evidence,
+  evidenceReviewPending:checklist.reduce((n,x)=>n+(Array.isArray(x?.evidence)?x.evidence.filter(e=>!e?.aiReview).length:0),0),
+  ownerReviewWarnings:mismatches,
+  interpretation:"Seller details are seller-reported unless separately supported. Owner checklist checks are attestations, not independent verification. Evidence attachments are not proof of title, ownership, liens, authority, condition, rent, or financing. Contact permission on file does not authorize this system to contact the seller."
+ };
+}
+
+function sellerContext(seller) {
     if (!seller) return null;
     const items = Array.isArray(seller.aiScreening?.qualificationChecklist) ? seller.aiScreening.qualificationChecklist : [];
     const shape = x => ({ item:String(x.item||""),whyItMatters:String(x.whyItMatters||""),suggestedQuestion:String(x.suggestedQuestion||""),evidenceToRequest:String(x.evidenceToRequest||""),ownerNote:String(x.ownerNote||""),verifiedAt:String(x.verifiedAt||"") });
@@ -274,7 +299,7 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
     d.metrics = calculateMetrics(d);
     const prompt = "Analyze this acquisition using only supplied facts. Separate seller-reported facts, user-entered assumptions, RentCast estimates and unknowns. Evaluate asking price versus estimated value, rent support, preliminary monthly cash flow, financing assumptions, repair exposure, missing operating costs, DSCR only as a rough screening ratio, seller-financing questions and next due-diligence steps. Prioritize sustainable monthly cash flow. Never invent taxes, insurance, lease income, repair costs, occupancy, title, liens, ownership, seller intent or financing terms. If multifamily, do not treat a per-unit rent estimate as whole-building rent; require unit count and actual rent roll. Flag missing address, rent, expenses, incomplete loan terms and uncertain value. This is preliminary screening, not an appraisal, inspection, legal opinion, loan approval or guarantee. Do not contact anyone, send offers, sign documents or move money. Owner approval is required for all actions. Deal JSON: " + JSON.stringify({
       deal:{address:d.address,asking:d.asking,arv:d.arv,rent:d.rent,repairs:d.repairs,down:d.down,rate:d.rate,years:d.years,balloon:d.balloon,expenses:d.expenses,closing:d.closing,strategy:d.strategy,source:d.intakeSource||"seller lead"},
-      metrics:d.metrics,rentcast:d.rentcast,sellerQualification:sellerContext(seller)
+      metrics:d.metrics,rentcast:d.rentcast,sellerDealLinkage:buildSellerDealLinkage(seller,d),sellerQualification:sellerContext(seller)
     });
     const response = await fetch("https://api.openai.com/v1/responses",{
       method:"POST",headers:{"Authorization":"Bearer "+process.env.OPENAI_API_KEY,"Content-Type":"application/json"},
@@ -307,6 +332,7 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
           rentcastStatus:result.rentcastStatus,aiStatus:"completed",
           aiReview:String(result.answer||"").slice(0,12000),
           sellerQualificationContext:sellerContext(job.seller),
+          sellerDealLinkage:buildSellerDealLinkage(job.seller,deal),
           message:"Background property estimates and AI underwriting completed. Confirm all facts, costs and diligence before making a decision."
         };
       }
@@ -676,6 +702,8 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
     };
     const packageFacts={
       buyerCoverage,
+      sellerDealLinkage:d.autoUnderwriting?.sellerDealLinkage||null,
+      sellerQualificationContext:d.autoUnderwriting?.sellerQualificationContext||null,
       property:d.address||"Not provided",askingPrice:d.asking||"Not provided",
       propertyType:d.propertyType||"Not provided",condition:d.condition||"Not provided",
       strategy:d.strategy||"Not provided",estimatedRent:d.rent||"Not provided",
@@ -841,4 +869,4 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
   return {start,stop,runCycle};
 }
 
-module.exports={createWorker,parseQualificationChecklist,isScreeningEligible,isUnderwritingEligible,isEvidenceReviewEligible,isDispositionEligible,isBuyerDiscoveryEligible,isBuyerVerificationEligible,marketFingerprint,buildBuyerDiscoveryPrompt,buildBuyerVerificationPrompt,parseBuyerVerificationOutput,calculateMetrics,buildSellerScreeningPrompt};
+module.exports={createWorker,buildSellerDealLinkage,parseQualificationChecklist,isScreeningEligible,isUnderwritingEligible,isEvidenceReviewEligible,isDispositionEligible,isBuyerDiscoveryEligible,isBuyerVerificationEligible,marketFingerprint,buildBuyerDiscoveryPrompt,buildBuyerVerificationPrompt,parseBuyerVerificationOutput,calculateMetrics,buildSellerScreeningPrompt};
