@@ -55,6 +55,35 @@
    if(buyerCounts.completeCriteriaFits===null)unknown.push("Buyer criteria coverage counts are incomplete");
    if(buyerCounts.savedProfiles===0)warnings.push("No saved buyer profiles in the last recorded coverage snapshot");
   }else unknown.push("Buyer coverage has not been recorded for this deal");
+  // Consolidated evidence review contributes to workflow readiness, never purchase approval.
+  const consolidated=deal.consolidatedDealReview&&typeof deal.consolidatedDealReview==="object"?deal.consolidatedDealReview:null;
+  const propertyComparison=deal.propertyRecordComparison||{};
+  const crossComparison=deal.propertyEvidenceComparison?.comparison||{};
+  const propertyConflicts=Array.isArray(propertyComparison.findings)?propertyComparison.findings.length:0;
+  const crossConflicts=Array.isArray(crossComparison.possibleDiscrepancies)?crossComparison.possibleDiscrepancies.length:0;
+  const ownerQueue=Array.isArray(deal.propertyVerificationQueue)?deal.propertyVerificationQueue:[];
+  const openReviewItems=ownerQueue.filter(x=>!["resolved","accepted_difference","needs_professional"].includes(x?.status)).length;
+  const diligenceRecords=deal.diligence?.records||{};
+  const diligenceRows=Object.values(diligenceRecords).filter(x=>x&&typeof x==="object");
+  const diligenceIssues=diligenceRows.filter(x=>x.status==="issue").length;
+  const diligenceOutstanding=diligenceRows.filter(x=>["open","requested","received"].includes(x.status)).length;
+  const consolidatedAt=Date.parse(consolidated?.generatedAt||"");
+  const evidenceDates=[
+   ...((Array.isArray(deal.propertyEvidenceFiles)?deal.propertyEvidenceFiles:[]).flatMap(x=>[x?.addedAt,x?.aiReview?.reviewedAt,x?.aiReview?.review?.reviewedAt])),
+   deal.diligence?.marketResearch?.retrievedAt,
+   ...diligenceRows.map(x=>x.checkedAt),
+   ...ownerQueue.map(x=>x.updatedAt||x.createdAt)
+  ].map(x=>Date.parse(x||"")).filter(Number.isFinite);
+  const latestEvidenceAt=evidenceDates.length?Math.max(...evidenceDates):null;
+  const reviewFreshness=!consolidated?"not built":latestEvidenceAt===null?"cannot determine":consolidatedAt>=latestEvidenceAt?"no newer dated evidence detected":"may be outdated";
+  if(!consolidated)warnings.push("Consolidated Deal Review has not been built for this property");
+  else if(reviewFreshness==="may be outdated")warnings.push("Consolidated Deal Review may be older than saved evidence; rebuild it");
+  else if(reviewFreshness==="cannot determine")unknown.push("Review snapshot freshness cannot be determined from available timestamps");
+  if(propertyConflicts||crossConflicts)blockers.push((propertyConflicts+crossConflicts)+" possible document conflict(s) need owner review");
+  if(diligenceIssues)blockers.push(diligenceIssues+" due-diligence item(s) recorded as issues");
+  if(diligenceOutstanding)warnings.push(diligenceOutstanding+" due-diligence item(s) remain open, requested or received");
+  if(openReviewItems)warnings.push(openReviewItems+" owner verification queue item(s) remain unresolved");
+  const evidenceReview={status:!consolidated?"not built":reviewFreshness,generatedAt:consolidated?.generatedAt||"",propertyConflicts,crossConflicts,diligenceIssues,diligenceOutstanding,openReviewItems,latestEvidenceAt:latestEvidenceAt===null?null:new Date(latestEvidenceAt).toISOString()};
   // Public research candidates are deliberately excluded: they are not buyer profiles.
   let score=100;
   score-=blockers.length*22;score-=Math.min(unknown.length*7,28);score-=Math.min(warnings.length*3,18);
@@ -64,7 +93,7 @@
   score=Math.max(0,Math.min(100,score));
   const tier=blockers.length?"Needs resolution":score>=75?"Higher review priority":score>=45?"Further diligence":"Low or unknown readiness";
   const stage=blockers.some(x=>/seller link|seller-reported address/i.test(x))?"Resolve seller/property link":blockers.some(x=>/underwriting/i.test(x))?"Complete property underwriting":blockers.some(x=>/financing/i.test(x))?"Complete financing comparison":risk?.riskLevel==="high"?"Resolve high-risk flags":unknown.some(x=>/Buyer coverage/.test(x))?"Buyer coverage unknown":"Owner review";
-  return {dealId:clean(deal.id),score,tier,stage,sellerStatus,underwritingStatus,riskLevel:risk?.riskLevel||"unknown",financingStatus:!hasFinancing?"not recorded":financingComplete?"at least one complete scenario":"incomplete scenarios",buyerCoverageStatus,buyerCounts,blockers:[...new Set(blockers)],warnings:[...new Set(warnings)],unknown:[...new Set(unknown)],interpretation:"Workflow review priority only — not a buy recommendation, profitability conclusion, verified buyer demand, appraisal, financing approval or legal opinion. Public research candidates are not counted as buyers. Documented opt-in and criteria fit do not prove funds, authority or commitment. Owner approval is required for every external action."};
+  return {dealId:clean(deal.id),score,tier,stage,sellerStatus,underwritingStatus,evidenceReview,riskLevel:risk?.riskLevel||"unknown",financingStatus:!hasFinancing?"not recorded":financingComplete?"at least one complete scenario":"incomplete scenarios",buyerCoverageStatus,buyerCounts,blockers:[...new Set(blockers)],warnings:[...new Set(warnings)],unknown:[...new Set(unknown)],interpretation:"Workflow review priority only — not a buy recommendation, profitability conclusion, verified buyer demand, appraisal, financing approval or legal opinion. Public research candidates are not counted as buyers. Documented opt-in and criteria fit do not prove funds, authority or commitment. Owner approval is required for every external action."};
  }
  function rankOpportunities(deals,sellers=[],riskEngine=null){
   return (Array.isArray(deals)?deals:[]).filter(Boolean).map(deal=>({deal,analysis:analyzeOpportunity(deal,sellers,riskEngine)})).sort((a,b)=>b.analysis.score-a.analysis.score||a.analysis.blockers.length-b.analysis.blockers.length||String(a.deal.address||"").localeCompare(String(b.deal.address||"")));
