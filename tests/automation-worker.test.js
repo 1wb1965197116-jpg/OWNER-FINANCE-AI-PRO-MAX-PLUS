@@ -416,3 +416,15 @@ test("legacy due diligence checkboxes migrate as owner-reviewed, not verified",(
  assert.equal(s.rows[0].status,"owner_reviewed");
  assert.match(s.disclaimer,/owner-entered workflow status only/);
 });
+
+
+test("RentCast market research normalization bounds comparable fields and keeps missing facts blank",()=>{
+ const api=require("../due-diligence-engine");
+ const r=api.normalizeMarketResearch({source:"RentCast",retrievedAt:"2026-12-02T00:00:00Z",addressAtResearch:"10 Main St",rent:{rent:1800,rentRangeLow:1600,rentRangeHigh:2000,comparables:[{formattedAddress:"12 Main St",rent:1750,bedrooms:2,distance:0.4,status:"Active"}]},value:{price:250000,comparables:[{formattedAddress:"8 Main St",price:245000,lastSeenDate:"2026-10-01"}]}});
+ assert.equal(r.rent.value,1800);assert.equal(r.rent.rangeLow,1600);assert.equal(r.rent.comparables[0].rent,1750);assert.equal(r.value.comparables[0].price,245000);assert.equal(r.value.comparables[0].bedrooms,null);assert.equal(r.addressAtResearch,"10 Main St");
+});
+test("RentCast research normalizer safely handles absent provider datasets",()=>{
+ const api=require("../due-diligence-engine");
+ const r=api.normalizeMarketResearch({});
+ assert.equal(r.rent,null);assert.equal(r.value,null);assert.equal(r.source,"");
+});
