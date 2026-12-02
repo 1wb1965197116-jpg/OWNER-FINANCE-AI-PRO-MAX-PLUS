@@ -364,7 +364,7 @@ async function refreshPropertyComparables(){
   const r=await fetch("/api/properties/estimates",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({address:String(d.address).trim(),propertyType:d.propertyType||"",bedrooms:d.bedrooms||"",bathrooms:d.bathrooms||"",squareFootage:d.squareFootage||""})});
   const data=await r.json();if(!r.ok)throw new Error(data.error||"RentCast comparable research failed.");
   d.diligence=d.diligence||{checks:{},records:{},notes:""};
-  d.diligence.marketResearch={source:data.source||"RentCast",retrievedAt:data.retrievedAt||new Date().toISOString(),rent:data.rent||null,value:data.value||null,notice:data.notice||"",addressAtResearch:d.address};
+  d.diligence.marketResearch=window.OwnerFinanceDiligence.normalizeMarketResearch({source:data.source||"RentCast",retrievedAt:data.retrievedAt||new Date().toISOString(),rent:data.rent||null,value:data.value||null,notice:data.notice||"",addressAtResearch:d.address});
   persist();renderPropertyComps(d);
  }catch(e){status.textContent="Comparable research unavailable: "+String(e.message||e).slice(0,300)}
  finally{btn.disabled=false;btn.textContent="Refresh RentCast comparables"}
