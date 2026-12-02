@@ -612,3 +612,28 @@ test("Ocean County Clerk workflow guides owner-controlled searches and keeps por
  assert.match(app,/upload it in this property/);
  assert.match(app,/not a complete title search/);
 });
+
+test("property diligence attachment preserves AI summary and receipt-only status",()=>{
+ const api=require("../due-diligence-engine");
+ const review={reviewedAt:"2026-12-02T10:00:00.000Z",summary:"Document appears to show an annual premium of $2,400."};
+ const attached=api.attachPropertyEvidenceReference({status:"open",notes:"Owner note retained"}, {id:"doc-1",fileName:"insurance.pdf",category:"insurance",addedAt:"2026-12-01T10:00:00.000Z",aiReview:review},"deal-1","insurance");
+ assert.equal(attached.status,"received");
+ assert.equal(attached.notes.includes("Owner note retained"),true);
+ assert.equal(attached.documentReferences[0].dealId,"deal-1");
+ assert.equal(attached.documentReferences[0].category,"insurance");
+ assert.equal(attached.documentReferences[0].aiReviewAt,review.reviewedAt);
+ assert.match(attached.documentReferences[0].aiSummary,/annual premium/);
+ assert.match(attached.notes,/unverified/i);
+ const normalized=api.normalizeRecord(attached);
+ assert.equal(normalized.documentReferences[0].aiSummary,attached.documentReferences[0].aiSummary);
+ assert.equal(normalized.status,"received");
+});
+test("property diligence attachment never downgrades owner review or overwrites existing notes",()=>{
+ const api=require("../due-diligence-engine");
+ const raw={status:"owner_reviewed",notes:"Owner verified against official insurer correspondence.",sourceName:"Owner's source"};
+ const attached=api.attachPropertyEvidenceReference(raw,{id:"doc-2",fileName:"policy.pdf",aiReview:{summary:"AI extracted policy number."}},"deal-2","insurance");
+ assert.equal(attached.status,"owner_reviewed");
+ assert.equal(attached.sourceName,"Owner's source");
+ assert.match(attached.notes,/Owner verified/);
+ assert.match(attached.notes,/AI extracted policy number/);
+});
