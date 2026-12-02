@@ -1591,3 +1591,38 @@ async function resumeSellerAssemblyLine(){
  }finally{sellerAssemblyLineBusy=false}
 }
 refreshImportedSellerLeads();
+
+
+/* Encrypted server-side workspace backup controls. */
+(function(){
+ const $=id=>document.getElementById(id);
+ const status=(message,error=false)=>{const el=$("cloudBackupStatus");if(el){el.textContent=message;el.classList.toggle("vault-error",error)}};
+ async function refreshCloudBackups(){
+  const select=$("cloudBackupSelect");if(!select)return;
+  try{
+   const data=await cloudApi("/api/workspace/backups");
+   select.replaceChildren();
+   if(!data.backups?.length){const opt=document.createElement("option");opt.value="";opt.textContent="No cloud backups yet";select.appendChild(opt)}
+   for(const backup of data.backups||[]){const opt=document.createElement("option");opt.value=backup.backupId;const date=new Date(backup.createdAt);opt.textContent=(backup.label||"Backup")+" — "+(Number.isNaN(date.getTime())?backup.createdAt:date.toLocaleString())+" — "+backup.count+" records";select.appendChild(opt)}
+   status((data.backups||[]).length+" encrypted cloud backup(s) available. Up to 30 are retained.");
+  }catch(e){status("Could not load cloud backups: "+e.message,true)}
+ }
+ const refresh=$("refreshCloudBackups");if(refresh)refresh.addEventListener("click",refreshCloudBackups);
+ const create=$("createCloudBackup");if(create)create.addEventListener("click",async()=>{
+  if(!confirm("Create a new encrypted snapshot of all current cloud workspace records? This does not change your active records."))return;
+  create.disabled=true;status("Creating encrypted cloud snapshot…");
+  try{const data=await cloudApi("/api/workspace/backups",{method:"POST",body:JSON.stringify({label:$("cloudBackupLabel")?.value||"Manual backup"})});status("Backup created: "+data.count+" encrypted records saved. Backup ID: "+data.backupId);await refreshCloudBackups()}
+  catch(e){status("Backup failed: "+e.message,true)}
+  finally{create.disabled=false}
+ });
+ const restore=$("restoreCloudBackup");if(restore)restore.addEventListener("click",async()=>{
+  const backupId=$("cloudBackupSelect")?.value;if(!backupId){status("Choose a backup first.",true);return}
+  if(!confirm("Restore this cloud backup? Matching cloud records will be replaced with their saved versions. Records created after the backup will be retained. The system will first create an automatic safety backup of the current cloud workspace. Continue?"))return;
+  restore.disabled=true;status("Creating safety backup and restoring selected snapshot…");
+  try{const data=await cloudApi("/api/workspace/backups/restore",{method:"POST",body:JSON.stringify({backupId})});status("Restore completed. "+data.restored+" records restored. A safety backup was also created. Use Safe cloud pull to review changes on this device.");await refreshCloudBackups()}
+  catch(e){status("Restore stopped: "+e.message,true)}
+  finally{restore.disabled=false}
+ });
+ const panel=$("cloudSyncControls");
+ if(panel){const observer=new MutationObserver(()=>{if(!panel.classList.contains("hidden"))refreshCloudBackups()});observer.observe(panel,{attributes:true,attributeFilter:["class"]})}
+})();
