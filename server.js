@@ -128,7 +128,7 @@ function preserveCloudDealActivity(incoming,existing){
  return incoming;
 }
 async function handleWorkspaceEvidence(req,res,user){
- const base="/api/workspace/evidence",parsed=new URL(req.url||"/", "http://localhost");
+ const base="/api/workspace/evidence",propertyBase="/api/workspace/property-evidence",parsed=new URL(req.url||"/", "http://localhost");
  if(parsed.pathname===base+"/report"){
   const sellerLeadId=String(parsed.searchParams.get("sellerLeadId")||"");
   if(!/^[A-Za-z0-9_-]{1,128}$/.test(sellerLeadId))return json(res,400,{error:"A valid seller lead identifier is required."});
@@ -165,7 +165,7 @@ async function handleWorkspaceEvidence(req,res,user){
  }
 
 
- if(parsed.pathname===base+"/property-evidence"){
+ if(parsed.pathname===propertyBase){
   if(req.method==="GET"){
    const dealId=String(parsed.searchParams.get("dealId")||"");if(!/^[A-Za-z0-9_-]{1,128}$/.test(dealId))return json(res,400,{error:"A valid property deal identifier is required."});
    try{const evidence=await tx(async c=>{await setUser(c,user.id);const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='diligence' AND safe_metadata->>'kind'='property_evidence' ORDER BY created_at ASC",[user.id]);return q.rows.map(x=>decryptWorkspace(x)).filter(x=>x?.dealId===dealId).map(x=>({...publicEvidence(x),category:x.category,dealId:x.dealId}))});return json(res,200,{ok:true,evidence})}catch(e){console.error("Property evidence list failed:",e.message);return json(res,503,{error:"Property documents could not be loaded."})}
@@ -324,7 +324,7 @@ async function handleWorkspace(req,res,url){
  if(!workspaceKey())return json(res,503,{error:"Cloud storage is not activated. The server-side encryption key must be configured after database setup."});
  let user;try{user=await currentSession(req)}catch{return json(res,503,{error:"Account service temporarily unavailable."})}
  if(!user)return json(res,401,{error:"Sign in before using encrypted cloud storage."});
- if(url==="/api/workspace/evidence"||url.startsWith("/api/workspace/evidence/"))return handleWorkspaceEvidence(req,res,user);
+ if(url==="/api/workspace/evidence"||url.startsWith("/api/workspace/evidence/")||url==="/api/workspace/property-evidence"||url.startsWith("/api/workspace/property-evidence/"))return handleWorkspaceEvidence(req,res,user);
  if(req.method==="GET"&&url==="/api/workspace/sync"){
   try{const records=await tx(async c=>{await setUser(c,user.id);const q=await c.query("SELECT client_record_id,nonce,auth_tag,ciphertext,updated_at FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' ORDER BY updated_at ASC",[user.id]);return q.rows.map(row=>({key:row.client_record_id,value:decryptWorkspace(row),updatedAt:row.updated_at}))});return json(res,200,{ok:true,count:records.length,records})}catch(e){console.error("Cloud restore failed:",e.message);return json(res,503,{error:"Cloud records could not be decrypted. Verify the encryption key and key version."})}
  }
