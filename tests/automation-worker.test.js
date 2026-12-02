@@ -723,7 +723,7 @@ test("consolidated deal review combines saved evidence without treating research
  assert.equal(report.counts.parcelCandidates,1);
  assert.equal(report.counts.queueItems,3);
  assert.equal(report.rows.find(x=>x.key==="diligence").status,"Issues recorded");
- assert.ok(report.flags.some(x=>/unverified/.test(x)));
+ assert.ok(report.flags.some(x=>/independently verified/.test(x)));
  assert.match(report.disclaimer,/not a title report/i);
  assert.equal(deal.autoUnderwriting.status,"partial");
  assert.equal(deal.diligence.records["0-0"].status,"issue");
