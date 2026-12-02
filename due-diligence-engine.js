@@ -53,7 +53,13 @@
   const note="Attached property document: "+String(ev.fileName||"Property document")+". Receipt only; owner must inspect the original. No authentication or independent verification is implied.";
   record.notes=(record.notes?record.notes+"\\n":"")+note;record.notes=record.notes.slice(0,3000);return record;
  }
- const api={STATUSES,LABELS,normalizeRecord,normalizeMarketResearch,attachEvidenceReference,attachPropertyEvidenceReference,summarize,buildReport};
+
+ function normalizePropertyDocumentReview(raw={}){
+  const arr=(v,n=12)=>Array.isArray(v)?v.slice(0,n).map(x=>String(x||"").slice(0,500)).filter(Boolean):[];
+  const fields=Array.isArray(raw.extractedFields)?raw.extractedFields.slice(0,30).map(x=>({field:String(x.field||"").slice(0,100),value:String(x.value||"").slice(0,500),sourceText:String(x.sourceText||"").slice(0,500),confidence:["high","medium","low","unclear"].includes(x.confidence)?x.confidence:"unclear"})).filter(x=>x.field||x.value):[];
+  return {summary:String(raw.summary||"").slice(0,1600),documentType:String(raw.documentType||"").slice(0,100),extractedFields:fields,dates:arr(raw.dates,20),amounts:arr(raw.amounts,20),parcelIdentifiers:arr(raw.parcelIdentifiers,12),parties:arr(raw.parties,12),propertyReferences:arr(raw.propertyReferences,12),terms:arr(raw.terms,20),possibleInconsistencies:arr(raw.possibleInconsistencies,20),missingInformation:arr(raw.missingInformation,20),ownerQuestions:arr(raw.ownerQuestions,20),limitations:arr(raw.limitations,12),reviewedAt:String(raw.reviewedAt||"").slice(0,40),model:String(raw.model||"").slice(0,80),status:"ai_read_unverified"};
+ }
+ const api={STATUSES,LABELS,normalizeRecord,normalizeMarketResearch,normalizePropertyDocumentReview,attachEvidenceReference,attachPropertyEvidenceReference,summarize,buildReport};
  if(typeof module!=="undefined"&&module.exports)module.exports=api;
  if(root)root.OwnerFinanceDiligence=api;
 })(typeof window!=="undefined"?window:globalThis);
