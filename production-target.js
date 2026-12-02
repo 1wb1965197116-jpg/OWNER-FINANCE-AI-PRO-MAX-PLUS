@@ -121,8 +121,9 @@
    for(const id of ["cloudPipelineSellerLeads","cloudPipelineDeals","cloudPipelineUnderwritten","cloudPipelineMatches","cloudPipelineBuyers","cloudPipelineOffers","cloudPipelineInvites","cloudPipelineResponses","cloudPipelineDrafts","cloudPipelineClosed","cloudPipelineClosedWeek"]){const node=$(id);if(node)node.textContent="—"}
    for(const id of ["cashBuyerVerifiedClosings","integrationVerifiedClosings"]){const node=$(id);if(node)node.textContent="—"}
    for(const id of ["cashProviderInvestorBase","cashProviderAgreedment","cashProviderIndex","cashProviderCartel","providerPropstream","providerBatchLeads","providerDealMachine"]){const node=$(id);if(node)node.textContent="STATUS UNKNOWN · NOT ACTIVATED"}
-   if(cashBadge)cashBadge.textContent="VERIFY CLOUD RECORDS";
-   if(cashStatus)cashStatus.textContent="Cloud milestone status unavailable. No provider activation is authorized.";
+   const cashBadgeNode=$("cashBuyerUnlockBadge"),cashStatusNode=$("cashBuyerUnlockStatus");
+   if(cashBadgeNode)cashBadgeNode.textContent="VERIFY CLOUD RECORDS";
+   if(cashStatusNode)cashStatusNode.textContent="Cloud milestone status unavailable. No provider activation is authorized.";
    if(note)note.textContent=error.message||"Cloud snapshot could not be loaded.";
   }finally{if(button)button.disabled=false}
  }
