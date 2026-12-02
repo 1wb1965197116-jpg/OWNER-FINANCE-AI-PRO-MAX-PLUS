@@ -637,3 +637,19 @@ test("property diligence attachment never downgrades owner review or overwrites 
  assert.match(attached.notes,/Owner verified/);
  assert.match(attached.notes,/AI extracted policy number/);
 });
+
+test("property document type suggests a relevant diligence item without marking it reviewed",()=>{
+ const api=require("../due-diligence-engine");
+ const groups=[
+  ["Seller, ownership & title",["Confirm seller identity and legal authority to sell","Obtain current title commitment or preliminary title report","Review recorded liens, mortgages, judgments and tax liens"]],
+  ["Property condition & compliance",["Complete professional property inspection","Review roof, foundation, structure and major systems","Check permits, open permits and code violations","Confirm zoning, legal use and permitted unit count","Review environmental, flood, lead and other applicable risks"]],
+  ["Financial & rental verification",["Verify property taxes and any delinquencies","Obtain insurance quote and confirm insurability","Verify HOA/condo fees, rules and special assessments","Review leases, deposits, rent ledger and tenant status"]],
+  ["Financing & transaction terms",["Verify seller's authority and willingness for proposed financing","For existing loans, review due-on-sale, lender consent and loan status with counsel","Review interest, amortization, balloon date and payoff/refinance plan","Confirm title, escrow, servicing, insurance and tax payment arrangements","Have a local real-estate attorney review state-specific documents and disclosures","Confirm closing costs, prorations, contingencies and possession terms"]]
+ ];
+ assert.equal(api.suggestDiligenceItem(groups,"insurance").key,"2-1");
+ assert.equal(api.suggestDiligenceItem(groups,"other"),null);
+ assert.equal(api.suggestDiligenceItem(groups,"other","Mortgage statement").key,"0-2");
+ const record=api.normalizeRecord({status:"open",notes:"Owner notes remain"});
+ assert.equal(record.status,"open");
+ assert.equal(record.notes,"Owner notes remain");
+});
