@@ -3,6 +3,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
+const {buildFinancingComparison}=require("../financing-engine");
 const {buildSellerDealLinkage,parseQualificationChecklist,isScreeningEligible,isUnderwritingEligible,isEvidenceReviewEligible,isDispositionEligible,calculateMetrics,buildSellerScreeningPrompt}=require("../automation-worker");
 
 test("persistent seller worker retries new leads and stale interrupted jobs only",()=>{
@@ -222,4 +223,41 @@ test("underwriting and disposition preserve seller-to-property context without s
  assert.match(agents,/Seller lead linked/);
  assert.match(agents,/Seller-to-property linkage/);
  assert.match(worker,/Contact permission on file does not authorize this system to contact the seller/);
+});
+
+test("financing engine calculates cash and debt scenarios only from explicit owner inputs",()=>{
+ const result=buildFinancingComparison({base:{purchasePrice:200000,repairs:10000,closingCosts:5000,monthlyRent:2400,monthlyOperatingCosts:700,resalePrice:260000,sellingCostPercent:6,holdingMonths:12},scenarios:[{id:"cash",label:"Cash",type:"cash"},{id:"seller",label:"Seller finance",type:"seller_finance",downPayment:20000,interestRate:6,termYears:30,upfrontFees:1000},{id:"subject",label:"Subject-to",type:"subject_to",downPayment:10000,upfrontFees:500,existingLoanBalance:180000,existingLoanRate:4,remainingTermMonths:240}]});
+ const cash=result.scenarios[0],seller=result.scenarios[1],sub=result.scenarios[2];
+ assert.equal(cash.cashToClose,215000);
+ assert.equal(cash.monthlyCashflow,1700);
+ assert.equal(seller.principal,180000);
+ assert.ok(seller.monthlyPrincipalAndInterest>0);
+ assert.equal(seller.estimatedPayoffAtExit!==null,true);
+ assert.equal(sub.principal,180000);
+ assert.equal(sub.missingInputs.length,0);
+ assert.match(result.notice,/not a loan offer/);
+});
+test("financing engine leaves missing loan terms and operating costs unknown instead of assuming defaults",()=>{
+ const r=buildFinancingComparison({base:{purchasePrice:150000,repairs:0,closingCosts:0,monthlyRent:1800,resalePrice:200000,sellingCostPercent:6,holdingMonths:6},scenarios:[{id:"seller",label:"Seller finance",type:"seller_finance",downPayment:15000,upfrontFees:0}]});
+ const s=r.scenarios[0];
+ assert.equal(s.monthlyCashflow,null);
+ assert.equal(s.monthlyPrincipalAndInterest,null);
+ assert.ok(s.missingInputs.includes("Interest rate"));
+ assert.ok(s.missingInputs.includes("Amortization term in years"));
+ assert.ok(s.missingInputs.includes("Monthly operating costs excluding debt"));
+ assert.equal(s.estimatedNetProfit,null);
+});
+test("financing engine handles zero-interest amortization and negative cash flow",()=>{
+ const r=buildFinancingComparison({base:{purchasePrice:100000,repairs:0,closingCosts:0,monthlyRent:500,monthlyOperatingCosts:600,resalePrice:100000,sellingCostPercent:0,holdingMonths:1},scenarios:[{id:"seller",label:"Seller finance",type:"seller_finance",downPayment:0,interestRate:0,termYears:10,upfrontFees:0}]});
+ assert.equal(r.scenarios[0].monthlyPrincipalAndInterest,100000/120);
+ assert.ok(r.scenarios[0].monthlyCashflow<0);
+});
+test("financing engine source labels and missing-value guard remain explicit",()=>{
+ const source=fs.readFileSync(path.join(__dirname,"..","financing-engine.js"),"utf8");
+ const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+ assert.match(source,/owner-entered for this scenario/);
+ assert.match(source,/not a loan offer/);
+ assert.match(html,/Compare financing & exits/);
+ assert.match(html,/fxSubBalance/);
+ assert.match(html,/financing-engine.js\?v=1/);
 });
