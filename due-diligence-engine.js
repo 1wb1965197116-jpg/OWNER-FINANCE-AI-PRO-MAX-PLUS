@@ -67,6 +67,31 @@
   return {summary:String(raw.summary||"").slice(0,1600),documentType:String(raw.documentType||"").slice(0,100),extractedFields:fields,dates:arr(raw.dates,20),amounts:arr(raw.amounts,20),parcelIdentifiers:arr(raw.parcelIdentifiers,12),parties:arr(raw.parties,12),propertyReferences:arr(raw.propertyReferences,12),terms:arr(raw.terms,20),possibleInconsistencies:arr(raw.possibleInconsistencies,20),missingInformation:arr(raw.missingInformation,20),ownerQuestions:arr(raw.ownerQuestions,20),limitations:arr(raw.limitations,12),reviewedAt:String(raw.reviewedAt||"").slice(0,40),model:String(raw.model||"").slice(0,80),status:"ai_read_unverified"};
  }
 
+
+ function buildConsolidatedDealReview(deal,groups){
+  const d=deal&&typeof deal==="object"?deal:{},docs=Array.isArray(d.propertyEvidenceFiles)?d.propertyEvidenceFiles:[],records=d.diligence?.records||{},diligence=summarize(Array.isArray(groups)?groups:[],records),queue=Array.isArray(d.propertyVerificationQueue)?d.propertyVerificationQueue:[],cross=d.propertyEvidenceComparison?.comparison||{},field=d.propertyRecordComparison||{},publicResearch=d.publicRecordResearch||{},parcel=publicResearch.stateParcelLookup||{},market=d.diligence?.marketResearch||{},comparables=[...(market.rent?.comparables||[]),...(market.value?.comparables||[])];
+  const crossFindings=Array.isArray(c.possibleDiscrepancies)?c.possibleDiscrepancies.length:0,fieldFindings=Array.isArray(field.findings)?field.findings.length:0,publicCandidates=Array.isArray(publicResearch.results)?publicResearch.results.length:0,retrievedPages=Array.isArray(publicResearch.retrievedPages)?publicResearch.retrievedPages.length:0,parcelCandidates=Array.isArray(parcel.features)?parcel.features.length:0;
+  const rows=[
+   {key:"underwriting",label:"Automatic underwriting",status:d.autoUnderwriting?.status||"not_started",detail:String(d.autoUnderwriting?.message||"No underwriting result saved.")},
+   {key:"documents",label:"Property documents",status:docs.length+" uploaded",detail:docs.length+" original document(s); "+docs.filter(x=>x.aiReview||x.aiReading).length+" have a saved AI reading. AI readings are unverified."},
+   {key:"cross_document",label:"Cross-document comparison",status:d.propertyEvidenceComparison?"completed":"not_run",detail:crossFindings+" possible discrepancy(ies); "+(Array.isArray(c.ownerQuestions)?c.ownerQuestions.length:0)+" owner question(s). AI findings only."},
+   {key:"property_fields",label:"Document vs property details",status:d.propertyRecordComparison?"completed":"not_run",detail:fieldFindings+" possible field mismatch(es); "+(Array.isArray(field.uncompared)?field.uncompared.length:0)+" item(s) not safely compared."},
+   {key:"public_records",label:"Public-record research",status:publicCandidates+" source candidates",detail:retrievedPages+" webpage snapshot(s); "+parcelCandidates+" NJ parcel candidate(s). Source discovery and parcel matches remain unverified."},
+   {key:"diligence",label:"Due-diligence register",status:diligence.gate,detail:diligence.complete+" of "+diligence.applicable+" applicable items owner-reviewed; "+diligence.issues.length+" issue(s); "+diligence.missing.length+" outstanding."},
+   {key:"comparables",label:"Comparable evidence",status:comparables.length+" comparables",detail:"RentCast research saved: "+(market.retrievedAt||"not retrieved")+". Provider comparables are estimates, not verified sales or leases."},
+   {key:"owner_queue",label:"Owner verification queue",status:queue.length+" items",detail:queue.filter(x=>x.status==="open").length+" open; "+queue.filter(x=>x.status==="investigating").length+" investigating; "+queue.filter(x=>["resolved","accepted_difference","needs_professional"].includes(x.status)).length+" owner decisions."}
+  ];
+  const flags=[];
+  if(d.autoUnderwriting?.status!=="complete")flags.push("Automatic underwriting is not marked complete.");
+  if(docs.some(x=>!x.aiReview&&!x.aiReading))flags.push("One or more uploaded documents have no saved AI reading.");
+  if(crossFindings||fieldFindings)flags.push("Possible document conflicts require inspection of original sources.");
+  if(diligence.issues.length)flags.push(diligence.issues.length+" diligence item(s) are recorded as issues.");
+  if(diligence.missing.length)flags.push(diligence.missing.length+" diligence item(s) remain open, requested or received.");
+  if(publicCandidates||retrievedPages||parcelCandidates)flags.push("Public-record results are research leads, not independently verified records.");
+  if(!docs.length)flags.push("No property documents are currently linked to this property.");
+  return {generatedAt:new Date().toISOString(),address:String(d.address||""),status:"owner_review_snapshot",rows,flags,counts:{documents:docs.length,crossDocumentFindings:crossFindings,propertyFieldFindings:fieldFindings,publicSourceCandidates:publicCandidates,retrievedPages,parcelCandidates,diligenceComplete:diligence.complete,diligenceApplicable:diligence.applicable,queueItems:queue.length,comparables:comparables.length},disclaimer:"Consolidated workflow snapshot only. It combines saved app data and unverified provider/AI research. It is not a title report, appraisal, inspection, legal opinion, verified public-record search, financing approval or recommendation to purchase. No source records, property values, diligence statuses, seller/buyer contacts, offers, contracts or money movements are changed."};
+ }
+
  function compareDocumentsToProperty(deal,evidence){
   const d=deal&&typeof deal==="object"?deal:{},docs=Array.isArray(evidence)?evidence:[];
   const targets=[
@@ -96,7 +121,7 @@
   return {generatedAt:new Date().toISOString(),status:"owner_review_required",findings,matches,uncompared,disclaimer:"This is a deterministic comparison of unverified AI-extracted text against owner-entered property fields. It is not document authentication, parcel verification, proof of a discrepancy, or a determination of which value is correct. Amount comparisons do not establish matching periods, units or legal meaning. No property values, source documents or diligence statuses were changed."};
  }
 
- const api={STATUSES,LABELS,normalizeRecord,normalizeMarketResearch,normalizePropertyDocumentReview,compareDocumentsToProperty,suggestDiligenceItem,attachEvidenceReference,attachPropertyEvidenceReference,summarize,buildReport};
+ const api={STATUSES,LABELS,normalizeRecord,normalizeMarketResearch,normalizePropertyDocumentReview,compareDocumentsToProperty,buildConsolidatedDealReview,suggestDiligenceItem,attachEvidenceReference,attachPropertyEvidenceReference,summarize,buildReport};
  if(typeof module!=="undefined"&&module.exports)module.exports=api;
  if(root)root.OwnerFinanceDiligence=api;
 })(typeof window!=="undefined"?window:globalThis);
