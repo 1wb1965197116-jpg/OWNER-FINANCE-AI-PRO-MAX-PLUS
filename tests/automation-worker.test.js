@@ -456,3 +456,11 @@ test("property diligence renders explicit seller-evidence attachment without aut
  assert.match(app,/attachEvidenceReference/);
  assert.match(app,/This does not verify the document or mark it owner-reviewed/);
 });
+
+
+test("property document evidence attaches to a property diligence item as received without verification",()=>{
+ const api=require("../due-diligence-engine");const attached=api.attachPropertyEvidenceReference({status:"open",notes:"Existing note"},{id:"property-doc-1",fileName:"tax-bill.pdf",addedAt:"2026-12-01"},"deal-1","tax");assert.equal(attached.status,"received");assert.equal(attached.documentReferences[0].id,"property-doc-1");assert.equal(attached.documentReferences[0].category,"tax");assert.match(attached.notes,/Receipt only/);assert.equal(api.summarize([["Taxes",["Tax bill"]]],{"0-0":attached}).complete,0);
+});
+test("property document upload route is independent of Seller CRM and stores encrypted evidence",()=>{
+ const server=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8"),app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8"),html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");assert.match(server,/property-evidence/);assert.match(server,/kind:'property_evidence'/);assert.match(server,/encryptedAtRest:true/);assert.match(app,/uploadPropertyEvidence/);assert.match(app,/attachPropertyEvidenceReference/);assert.match(html,/Property Documents/);assert.match(html,/propertyDocumentFile/);
+});
