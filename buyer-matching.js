@@ -15,8 +15,9 @@
   const states=tokens([b.states,b.markets].filter(Boolean).join(",")),cities=tokens([b.cities,b.counties,b.parishes].filter(Boolean).join(",")),zips=tokens(b.zipCodes),p=locationParts(d);
   const countryNames=["united states","usa","us","barbados","canada","united kingdom","uk","jamaica","trinidad and tobago","bahamas","mexico","dominican republic","cayman islands","grenada","saint lucia","st lucia","antigua and barbuda","belize","guyana"];
   const countryCriteria=states.filter(x=>countryNames.includes(x));
-  if(p.country&&countryCriteria.length&&!countryCriteria.some(x=>x===p.country||((x==="usa"||x==="us")&&p.country==="united states")||(x==="uk"&&p.country==="united kingdom")))return {known:true,fit:false,reason:"Property country is outside buyer target countries"};
-  if(p.country&&countryCriteria.some(x=>x===p.country||((x==="usa"||x==="us")&&p.country==="united states")||(x==="uk"&&p.country==="united kingdom")))return {known:true,fit:true,reason:"Property country fits buyer target countries"};
+  const countryFit=p.country&&countryCriteria.some(x=>x===p.country||((x==="usa"||x==="us")&&p.country==="united states")||(x==="uk"&&p.country==="united kingdom"));
+  const countryMismatch=!!(p.country&&countryCriteria.length&&!countryFit);
+  if(countryFit)return {known:true,fit:true,reason:"Property country fits buyer target countries"};
   if([...states,...cities,...zips].some(x=>/^(nationwide|all states|united states|usa|us)$/.test(x)))return {known:true,fit:true,reason:"Nationwide target market fits"};
   const configured=states.length+cities.length+zips.length;
   if(!configured)return {known:false,fit:true,reason:"Buyer target market not recorded"};
@@ -25,6 +26,7 @@
   const cityFit=cities.some(x=>p.city.includes(x)||p.county.includes(x));
   const zipFit=!!p.zip&&zips.some(x=>x.replace(/[^0-9]/g,"").slice(0,5)===p.zip.slice(0,5));
   const fit=stateFit||cityFit||zipFit;
+  if(countryMismatch&&!stateFit&&!zipFit)return {known:true,fit:false,reason:"Property country is outside buyer target countries"};
   return {known:true,fit,reason:fit?"Target market fits":"Property is outside recorded target markets"};
  }
  const units={"single family":1,"two family":2,"three family":3,"four family":4,"five family":5,"six family or larger":6,"multifamily":6};
