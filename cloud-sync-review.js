@@ -67,6 +67,13 @@
   if(status)status.textContent="Choice saved on this device. Waiting for encrypted cloud upload before comparing again…";
   window.setTimeout(()=>poll(true),2500);
  }
+ function approveLocalRecord(item){
+  const baseline=readBaseline();if(!baseline[item.key])baseline[item.key]={updatedAt:item.updatedAt,records:{},approvedRecords:[]};
+  const approved=new Set(baseline[item.key].approvedRecords||[]);approved.add(item.id);baseline[item.key].approvedRecords=[...approved];writeBaseline(baseline);
+  const current=recordArray(localValue(item.key));localStorage.setItem(item.key,JSON.stringify(current));
+  if(status)status.textContent="You approved this entire record from this device. It will upload only if the cloud version has not changed again.";
+  window.setTimeout(()=>poll(true),2500);
+ }
  function restoreMissing(item){
   const current=recordArray(localValue(item.key));
   if(current.some(x=>getId(x)===item.id))return;
@@ -101,7 +108,8 @@
      }
      row.appendChild(actions);card.appendChild(row);
     }
-    const note=document.createElement("p");note.className="muted";note.textContent="History fields are combined when a field is resolved. Seller notes, offers, underwriting and closing details remain separate fields and require your selection if they differ.";card.appendChild(note);
+    const keepRecord=document.createElement("button");keepRecord.type="button";keepRecord.className="secondary";keepRecord.textContent="Keep this entire record on this device";keepRecord.onclick=()=>approveLocalRecord(item);card.appendChild(keepRecord);
+    const note=document.createElement("p");note.className="muted";note.textContent="Choosing individual fields does not authorize an entire record upload. Use the record-level approval only after reviewing all its fields. History fields are combined when a field is resolved.";card.appendChild(note);
    }
    items.appendChild(card);
   }
@@ -116,7 +124,7 @@
    const result=await api("/api/workspace/sync");
    const remote={};for(const r of result.records||[])if(r.key?.startsWith("ofpmplus_")&&!EXCLUDED_KEYS.has(r.key))remote[r.key]={value:r.value,updatedAt:r.updatedAt};
    const local={};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key?.startsWith("ofpmplus_")&&!EXCLUDED_KEYS.has(key))local[key]=localValue(key);}
-   const baseline=readBaseline();let seeded=false;for(const [key,entry] of Object.entries(remote)){const lv=recordArray(local[key]),rv=recordArray(entry.value),localById=new Map(lv.map(x=>[getId(x),x]));const records=baseline[key]?.records||{};for(const record of rv){const id=getId(record),device=localById.get(id);if(id!==null&&device&&equal(device,record)&&!records[id]){records[id]={fields:fieldHashes(record)};seeded=true}}if(seeded||baseline[key])baseline[key]={updatedAt:entry.updatedAt,records}}if(seeded)writeBaseline(baseline);
+   const baseline=readBaseline();let seeded=false;for(const [key,entry] of Object.entries(remote)){if(!baseline[key])baseline[key]={updatedAt:entry.updatedAt,records:{},approvedRecords:[]};const records=baseline[key].records||{};if(baseline[key].updatedAt===entry.updatedAt){const lv=recordArray(local[key]),rv=recordArray(entry.value),localById=new Map(lv.map(x=>[getId(x),x]));for(const record of rv){const id=getId(record),device=localById.get(id);if(id!==null&&device&&equal(device,record)&&!records[id]){records[id]={fields:fieldHashes(record)};seeded=true}}baseline[key].records=records}}if(seeded)writeBaseline(baseline);
    const list=makeItems(local,remote,baseline);
    const snapshot=safe(list.map(x=>({key:x.key,id:x.id,kind:x.kind,diffs:x.diffs?.map(d=>[d.field,d.concurrent])})));
    if(force||snapshot!==lastSnapshot){lastSnapshot=snapshot;render(list)}
