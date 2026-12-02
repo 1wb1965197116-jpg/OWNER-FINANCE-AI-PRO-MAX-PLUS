@@ -349,3 +349,28 @@ test("acquisition sourcing ignores malformed and non-http result URLs",()=>{
  const rows=normalizeAcquisitionResults([{category:"x",results:[{url:"javascript:alert(1)"},{url:"not-a-url"},{url:"https://valid.example/a"}]}]);
  assert.equal(rows.length,1);assert.equal(rows[0].url,"https://valid.example/a");
 });
+
+
+test("acquisition research lead save keeps unknown seller facts blank and marks record research-only",()=>{
+ const {buildResearchSellerLead}=require("../acquisition-sourcing");
+ const r=buildResearchSellerLead({title:"Investment property listing",url:"https://example.com/house?utm_source=x",description:"Public listing summary",category:"Active sale listings",retrievedAt:"2026-12-02T00:00:00Z"},[],"2026-12-02T01:00:00Z");
+ assert.equal(r.duplicate,false);assert.equal(r.lead.name,"Seller not identified — research source");assert.equal(r.lead.address,"");assert.equal(r.lead.phone,"");assert.equal(r.lead.price,"");assert.equal(r.lead.researchOnly,true);assert.equal(r.lead.intakeStatus,"new");assert.equal(r.lead.researchSource.verificationStatus,"unverified");assert.match(r.lead.notes,/Investment property listing/);
+});
+test("acquisition research lead duplicate detection uses normalized source URL and preserves existing record",()=>{
+ const {buildResearchSellerLead}=require("../acquisition-sourcing");
+ const existing={id:"owner-edited",researchOnly:true,researchSource:{url:"https://example.com/item"},notes:"Owner's review",intakeStatus:"follow_up"};
+ const r=buildResearchSellerLead({title:"Different title",url:"https://example.com/item/#details",category:"Listings"},[existing]);
+ assert.equal(r.duplicate,true);assert.equal(r.lead,existing);assert.equal(r.lead.notes,"Owner's review");assert.equal(r.lead.intakeStatus,"follow_up");
+});
+test("acquisition research duplicate matching does not merge merely similar titles",()=>{
+ const {buildResearchSellerLead}=require("../acquisition-sourcing");
+ const existing={id:"old",researchOnly:true,researchSource:{url:"https://example.com/one"}};
+ const r=buildResearchSellerLead({title:"Same title",url:"https://example.com/two"},[existing]);
+ assert.equal(r.duplicate,false);assert.notEqual(r.lead.id,existing.id);
+});
+test("research-only CRM leads cannot be screened or converted before owner verification",()=>{
+ const app=require("node:fs").readFileSync(require("node:path").join(__dirname,"..","app.js"),"utf8");
+ assert.match(app,/s\.researchOnly\?'<div class="notice"><b>RESEARCH ONLY/);
+ assert.match(app,/Verify source details before screening/);
+ assert.match(app,/Enter confirmed address before conversion/);
+});
