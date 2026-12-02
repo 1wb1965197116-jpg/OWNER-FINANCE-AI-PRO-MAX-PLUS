@@ -1,7 +1,7 @@
 /* Deal-by-deal encrypted cloud change detection and owner-reviewed conflict resolution. */
 (()=>{
  "use strict";
- const KEYS=["ofpmplus_workspace_v1","ofpmplus_seller_crm_v1"];
+ const EXCLUDED_KEYS=new Set(["ofpmplus_delegated_authorization_v1","ofpmplus_buyer_portal_v1"]);
  const POLL_MS=30000, MAX_FIELDS=80;
  let busy=false,lastSnapshot="",panel=null,status=null,items=null;
  const safe=(v)=>{try{return JSON.stringify(v)}catch{return String(v)}};
@@ -24,9 +24,10 @@
   return fields.map(field=>({field,local:local?.[field],cloud:cloud?.[field]}));
  }
  function recordArray(value){return Array.isArray(value)?value:[]}
- function makeItems(local,remote){
+ function recordLabel(key){return key.replace(/^ofpmplus_/,"").replace(/_v\\d+$/,"").replace(/_/g," ")}\n function makeItems(local,remote){
   const output=[];
-  for(const key of KEYS){
+  const keys=[...new Set([...Object.keys(local),...Object.keys(remote)])].filter(key=>key.startsWith("ofpmplus_")&&!EXCLUDED_KEYS.has(key));
+  for(const key of keys){
    const l=recordArray(local[key]),r=recordArray(remote[key]);
    const lm=new Map(l.map(x=>[getId(x),x]).filter(x=>x[0]!==null));
    const rm=new Map(r.map(x=>[getId(x),x]).filter(x=>x[0]!==null));
@@ -55,12 +56,15 @@
   }
   current[idx]=updated;
   localStorage.setItem(item.key,JSON.stringify(current));
-  poll(true);
+  if(status)status.textContent="Choice saved on this device. Waiting for encrypted cloud upload before comparing again…";
+  window.setTimeout(()=>poll(true),2500);
  }
  function restoreMissing(item){
   const current=recordArray(localValue(item.key));
   if(current.some(x=>getId(x)===item.id))return;
-  current.push(item.cloud);localStorage.setItem(item.key,JSON.stringify(current));poll(true);
+  current.push(item.cloud);localStorage.setItem(item.key,JSON.stringify(current));
+  if(status)status.textContent="Record restored locally. Waiting for encrypted cloud upload before comparing again…";
+  window.setTimeout(()=>poll(true),2500);
  }
  function render(list){
   if(!items||!status)return;
@@ -70,7 +74,7 @@
   status.textContent="Cloud checked just now: "+conflicts+" record(s) need review; "+missing+" cloud record(s) are missing on this device. Nothing was overwritten.";
   for(const item of list){
    const card=document.createElement("article");card.style.cssText="padding:12px;margin:10px 0;border:1px solid var(--line,#bbb);border-radius:10px";
-   const heading=document.createElement("strong");heading.textContent=(item.key===KEYS[0]?"Deal: ":"Seller: ")+item.title;card.appendChild(heading);
+   const heading=document.createElement("strong");heading.textContent=recordLabel(item.key)+": "+item.title;card.appendChild(heading);
    const sub=document.createElement("p");sub.className="muted";sub.textContent=item.kind==="missing"?"This record exists in encrypted cloud storage but not on this device.":"The local and cloud copies differ. Choose the version to keep for each field; other fields are not changed.";card.appendChild(sub);
    if(item.kind==="missing"){
     const b=document.createElement("button");b.type="button";b.className="secondary";b.textContent="Restore this record to this device";b.onclick=()=>restoreMissing(item);card.appendChild(b);
@@ -102,8 +106,8 @@
   try{
    const me=await api("/api/auth/me");if(!me.authenticated){status.textContent="Sign in to enable automatic cloud change detection.";return}
    const result=await api("/api/workspace/sync");
-   const remote={};for(const r of result.records||[])if(KEYS.includes(r.key))remote[r.key]=r.value;
-   const local={};for(const key of KEYS)local[key]=localValue(key);
+   const remote={};for(const r of result.records||[])if(r.key?.startsWith("ofpmplus_")&&!EXCLUDED_KEYS.has(r.key))remote[r.key]=r.value;
+   const local={};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key?.startsWith("ofpmplus_")&&!EXCLUDED_KEYS.has(key))local[key]=localValue(key);}
    const list=makeItems(local,remote);
    const snapshot=safe(list.map(x=>({key:x.key,id:x.id,kind:x.kind,diffs:x.diffs?.map(d=>d.field)})));
    if(force||snapshot!==lastSnapshot){lastSnapshot=snapshot;render(list)}
