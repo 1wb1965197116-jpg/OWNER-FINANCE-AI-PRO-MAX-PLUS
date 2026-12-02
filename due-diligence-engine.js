@@ -66,7 +66,36 @@
   const fields=Array.isArray(raw.extractedFields)?raw.extractedFields.slice(0,30).map(x=>({field:String(x.field||"").slice(0,100),value:String(x.value||"").slice(0,500),sourceText:String(x.sourceText||"").slice(0,500),confidence:["high","medium","low","unclear"].includes(x.confidence)?x.confidence:"unclear"})).filter(x=>x.field||x.value):[];
   return {summary:String(raw.summary||"").slice(0,1600),documentType:String(raw.documentType||"").slice(0,100),extractedFields:fields,dates:arr(raw.dates,20),amounts:arr(raw.amounts,20),parcelIdentifiers:arr(raw.parcelIdentifiers,12),parties:arr(raw.parties,12),propertyReferences:arr(raw.propertyReferences,12),terms:arr(raw.terms,20),possibleInconsistencies:arr(raw.possibleInconsistencies,20),missingInformation:arr(raw.missingInformation,20),ownerQuestions:arr(raw.ownerQuestions,20),limitations:arr(raw.limitations,12),reviewedAt:String(raw.reviewedAt||"").slice(0,40),model:String(raw.model||"").slice(0,80),status:"ai_read_unverified"};
  }
- const api={STATUSES,LABELS,normalizeRecord,normalizeMarketResearch,normalizePropertyDocumentReview,suggestDiligenceItem,attachEvidenceReference,attachPropertyEvidenceReference,summarize,buildReport};
+
+ function compareDocumentsToProperty(deal,evidence){
+  const d=deal&&typeof deal==="object"?deal:{},docs=Array.isArray(evidence)?evidence:[];
+  const targets=[
+   {key:"address",labels:["property address","subject property address","site address"],value:d.address,kind:"text"},
+   {key:"asking",labels:["asking price","purchase price","contract price","sale price"],value:d.asking,kind:"amount"},
+   {key:"arv",labels:["after repair value","arv","estimated after repair value"],value:d.arv,kind:"amount"},
+   {key:"rent",labels:["monthly rent","monthly rental income","total monthly rent"],value:d.rent,kind:"amount"},
+   {key:"parcelId",labels:["parcel id","parcel number","apn","assessor parcel number","tax parcel id"],value:d.parcelProfile?.parcelId,kind:"identifier"}
+  ];
+  const normalizeText=v=>String(v??"").toLowerCase().replace(/[^a-z0-9]/g,"");
+  const parseAmount=v=>{const s=String(v??"").trim();if(!s||/[\/]|\b(per|annual|yearly|weekly|daily|per unit)\b/i.test(s))return null;const m=s.match(/-?\s*\$?\s*\d[\d,]*(?:\.\d{1,2})?/);if(!m)return null;const n=Number(m[0].replace(/[$,\s]/g,""));return Number.isFinite(n)?n:null};
+  const findings=[],matches=[],uncompared=[];
+  for(const doc of docs){
+   const review=doc?.aiReview?.review||doc?.aiReview||{};
+   const fields=Array.isArray(review.extractedFields)?review.extractedFields:[];
+   for(const field of fields){
+    const label=normalizeText(field.field),target=targets.find(t=>t.labels.some(x=>normalizeText(x)===label));
+    if(!target){uncompared.push({fileName:String(doc.fileName||"Property document"),field:String(field.field||""),value:String(field.value||""),reason:"No matching saved property field or exact field meaning."});continue}
+    if(target.value===undefined||target.value===null||String(target.value).trim()===""){uncompared.push({fileName:String(doc.fileName||"Property document"),field:String(field.field||""),value:String(field.value||""),propertyField:target.key,reason:"The corresponding saved property value is blank."});continue}
+    let same=false,comparable=true;
+    if(target.kind==="amount"){const a=parseAmount(field.value),b=parseAmount(target.value);comparable=a!==null&&b!==null;same=comparable&&Math.abs(a-b)<0.005}
+    else {const a=normalizeText(field.value),b=normalizeText(target.value);comparable=!!a&&!!b;same=comparable&&a===b}
+    const item={propertyField:target.key,documentField:String(field.field||""),documentValue:String(field.value||""),propertyValue:String(target.value),fileName:String(doc.fileName||"Property document"),sourceText:String(field.sourceText||""),confidence:["high","medium","low","unclear"].includes(field.confidence)?field.confidence:"unclear",comparisonBasis:target.kind==="amount"?"Numeric amount only; period, unit and document meaning must be checked manually.":"Normalized text comparison only.",status:!comparable?"not_comparable":same?"same_value":"possible_mismatch"};
+    if(!comparable)uncompared.push({...item,reason:"Values could not be compared safely."});else if(same)matches.push(item);else findings.push(item);
+   }
+  }
+  return {generatedAt:new Date().toISOString(),status:"owner_review_required",findings,matches,uncompared,disclaimer:"This is a deterministic comparison of unverified AI-extracted text against owner-entered property fields. It is not document authentication, parcel verification, proof of a discrepancy, or a determination of which value is correct. Amount comparisons do not establish matching periods, units or legal meaning. No property values, source documents or diligence statuses were changed."};
+ }
+\n const api={STATUSES,LABELS,normalizeRecord,normalizeMarketResearch,normalizePropertyDocumentReview,compareDocumentsToProperty,suggestDiligenceItem,attachEvidenceReference,attachPropertyEvidenceReference,summarize,buildReport};
  if(typeof module!=="undefined"&&module.exports)module.exports=api;
  if(root)root.OwnerFinanceDiligence=api;
 })(typeof window!=="undefined"?window:globalThis);
