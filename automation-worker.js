@@ -14,6 +14,18 @@ const MAX_PER_CYCLE = 3;
 const STALE_RUNNING_MS = 10 * 60 * 1000;
 const RETRY_FAILED_MS = 15 * 60 * 1000;
 
+async function runBounded(items, limit, handler) {
+  const queue = Array.isArray(items) ? items.slice() : [];
+  const count = Math.max(1, Math.min(Number(limit) || 1, queue.length || 1));
+  const runners = Array.from({ length: count }, async () => {
+    while (queue.length) {
+      const item = queue.shift();
+      if (item !== undefined) await handler(item);
+    }
+  });
+  await Promise.all(runners);
+}
+
 function parseQualificationChecklist(review, previous = []) {
   const marker = String(review || "").match(/QUALIFICATION CHECKLIST JSON\s*:\s*(\[[\s\S]*?\])/i);
   if (!marker) return Array.isArray(previous) ? previous : [];
@@ -813,17 +825,6 @@ function sellerContext(seller) {
     } finally { busy=false; }
   }
 
-  async function runBounded(items, limit, handler) {
-    const queue = Array.isArray(items) ? items.slice() : [];
-    const count = Math.max(1, Math.min(Number(limit) || 1, queue.length || 1));
-    const runners = Array.from({ length: count }, async () => {
-      while (queue.length) {
-        const item = queue.shift();
-        if (item !== undefined) await handler(item);
-      }
-    });
-    await Promise.all(runners);
-  }
 
   async function processScreening(job) {
     if (!process.env.OPENAI_API_KEY) throw new Error("OPENAI_API_KEY is not configured.");
