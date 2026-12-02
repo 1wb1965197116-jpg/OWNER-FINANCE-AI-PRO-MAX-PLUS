@@ -62,7 +62,7 @@
    if(a.length||b.length){const seen=new Set();updated[historyKey]=[...a,...b].filter(e=>{const k=e?.id||safe(e);if(seen.has(k))return false;seen.add(k);return true}).slice(-300)}
   }
   current[idx]=updated;
-  const baseline=readBaseline();baseline[item.key]=baseline[item.key]||{records:{}};baseline[item.key].records=baseline[item.key].records||{};baseline[item.key].records[item.id]={fields:fieldHashes(item.cloud)};baseline[item.key].updatedAt=item.updatedAt;writeBaseline(baseline);
+  const baseline=readBaseline();baseline[item.key]=baseline[item.key]||{records:{},approvedRecords:[],approvedFields:{}};baseline[item.key].records=baseline[item.key].records||{};baseline[item.key].records[item.id]={fields:fieldHashes(item.cloud)};baseline[item.key].approvedFields=baseline[item.key].approvedFields||{};baseline[item.key].approvedFields[item.id]=baseline[item.key].approvedFields[item.id]||{};baseline[item.key].approvedFields[item.id][field]=hash(updated[field]);baseline[item.key].updatedAt=item.updatedAt;writeBaseline(baseline);
   localStorage.setItem(item.key,JSON.stringify(current));
   if(status)status.textContent="Choice saved on this device. Waiting for encrypted cloud upload before comparing again…";
   window.setTimeout(()=>poll(true),2500);
@@ -70,7 +70,7 @@
  function approveLocalRecord(item){
   const baseline=readBaseline();if(!baseline[item.key])baseline[item.key]={updatedAt:item.updatedAt,records:{},approvedRecords:[]};
   baseline[item.key].updatedAt=item.updatedAt;baseline[item.key].records=baseline[item.key].records||{};baseline[item.key].records[item.id]={fields:fieldHashes(item.cloud)};
-  const approved=new Set(baseline[item.key].approvedRecords||[]);approved.add(item.id);baseline[item.key].approvedRecords=[...approved];writeBaseline(baseline);
+  const approved=new Set(baseline[item.key].approvedRecords||[]);approved.add(item.id);baseline[item.key].approvedRecords=[...approved];baseline[item.key].approvedFields=baseline[item.key].approvedFields||{};baseline[item.key].approvedFields[item.id]=fieldHashes(item.local);writeBaseline(baseline);
   const current=recordArray(localValue(item.key));localStorage.setItem(item.key,JSON.stringify(current));
   if(status)status.textContent="You approved this entire record from this device. It will upload only if the cloud version has not changed again.";
   window.setTimeout(()=>poll(true),2500);
