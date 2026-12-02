@@ -412,7 +412,7 @@ async function handleWorkspace(req,res,url){
   try{const count=await tx(async c=>{await setUser(c,user.id);await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["workspace:"+user.id]);let n=0;for(const r of records){if(r.key===BUYER_KEY){await saveMerged(c,user.id,r.value,encryptWorkspace,decryptWorkspace);n++;continue}
  let value=r.value;
  if(r.key==="ofpmplus_seller_crm_v1"){
-  if(!Array.isArray(value))return json(res,400,{error:"Seller CRM upload must be an array."});
+  if(!Array.isArray(value))throw new Error("Seller CRM upload must be an array.");
   const oldCrm=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' AND client_record_id=$2 FOR UPDATE",[user.id,r.key]);
   if(oldCrm.rowCount){
    const cloud=decryptWorkspace(oldCrm.rows[0]);if(!Array.isArray(cloud))throw new Error("Existing cloud Seller CRM is invalid.");
