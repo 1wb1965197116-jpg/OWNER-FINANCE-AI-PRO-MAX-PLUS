@@ -1,14 +1,14 @@
 "use strict";
 (() => {
  const $=id=>document.getElementById(id);
- const TARGET=25, KEY="ofpmplus_workspace_v1";
+ const TARGET=40, KEY="ofpmplus_workspace_v1";
  const read=()=>{try{const v=JSON.parse(localStorage.getItem(KEY)||"[]");return Array.isArray(v)?v:[]}catch{return[]}};
  const localDate=d=>{const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,"0"),day=String(d.getDate()).padStart(2,"0");return y+"-"+m+"-"+day};
  function render(){
-  const deals=read(),today=localDate(new Date());
+  const deals=read(),now=new Date(),today=localDate(now),weekday=now.getDay(),isWorkday=weekday>=1&&weekday<=5;
   const closed=deals.filter(d=>d&&d.status==="Closed"&&d.closeout?.ownerConfirmedAt&&d.closeout?.closedDate===today);
   const unique=new Set(closed.map(d=>String(d.id||"")).filter(Boolean));
-  const actual=unique.size,remaining=Math.max(0,TARGET-actual),pct=Math.min(100,Math.round(actual/TARGET*100));
+  const actual=unique.size,remaining=isWorkday?Math.max(0,TARGET-actual):0,pct=isWorkday?Math.min(100,Math.round(actual/TARGET*100)):0;
   const target=$("dailyClosingTargetValue"),count=$("dailyClosingActual"),gap=$("dailyClosingRemaining"),bar=$("dailyClosingProgressBar"),label=$("dailyClosingProgressText"),status=$("dailyClosingTargetStatus");
   if(!target||!count||!gap||!bar||!label||!status)return;
   target.textContent=TARGET.toLocaleString("en-US");count.textContent=actual.toLocaleString("en-US");gap.textContent=remaining.toLocaleString("en-US");bar.style.width=pct+"%";label.textContent=actual+" / "+TARGET+" owner-confirmed closings today · "+pct+"%";
