@@ -544,3 +544,15 @@ test("parcel profile UI saves owner-entered jurisdiction identifiers and adds th
  assert.match(app,/normalizeParcelProfile/);assert.match(app,/parcel\/APN/);assert.match(app,/data-public-record-match/);
  assert.match(app,/not proof of parcel identity/);assert.match(server,/parcel-match-engine\.js/);
 });
+
+test("jurisdiction source directory returns matching official portals for supported New Jersey locations",()=>{
+ const api=require("../parcel-match-engine");
+ const ocean=api.getKnownOfficialSources({state:"NJ",county:"Ocean County",municipality:"Jackson Township"});
+ assert.ok(ocean.some(x=>x.url==="https://sng.co.ocean.nj.us/publicsearch/"));
+ assert.ok(ocean.some(x=>x.url==="https://tax.co.ocean.nj.us/frmTaxBoardTaxListSearch"));
+ assert.ok(ocean.some(x=>x.url==="https://www.jacksontwpnj.net/171/Planning-Zoning"));
+ assert.ok(ocean.every(x=>x.sourceStatus==="official_portal_directory_entry"&&x.verificationStatus==="unverified_source_link"));
+ const other=api.getKnownOfficialSources({state:"NJ",county:"Monmouth County",municipality:"Freehold"});
+ assert.ok(other.some(x=>x.url==="https://nj.gov/transparency/property/"));
+ assert.equal(other.some(x=>x.url.includes("ocean.nj.us")),false);
+});
