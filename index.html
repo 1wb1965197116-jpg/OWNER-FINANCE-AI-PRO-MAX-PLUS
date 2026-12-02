@@ -178,6 +178,14 @@
 <article class="panel"><div class="panelhead"><div><h3>Property due-diligence tracker</h3><p>Track documents, checks and professional reviews for each saved deal. Nothing here is automatically verified.</p></div><span class="tag">Buyer-controlled checklist</span></div>
 <div class="formgrid"><label class="span2">Choose saved property<select id="diligenceDeal"><option value="">Select a saved deal</option></select></label></div>
 <div id="diligenceWorkspace" class="hidden">
+
+<div class="panel subpanel" id="propertyDocumentsPanel">
+ <div class="panelhead"><div><h4>Property Documents</h4><p>Upload title reports, tax bills, insurance, leases, inspections and other records directly to this property. Seller CRM linkage is not required.</p></div><span class="tag">Encrypted cloud files</span></div>
+ <div class="formgrid"><label>Document category<select id="propertyDocumentCategory"><option value="title">Title / deed / lien</option><option value="tax">Property tax / assessment</option><option value="insurance">Insurance</option><option value="lease">Lease / rent roll / deposits</option><option value="inspection">Inspection / repairs</option><option value="zoning">Zoning / permits / code</option><option value="environmental">Flood / environmental</option><option value="financing">Mortgage / financing</option><option value="closing">Closing / legal documents</option><option value="other">Other property record</option></select></label><label class="span2">Choose document (PDF, JPG, PNG or TXT; maximum 300 KB)<input id="propertyDocumentFile" type="file" accept=".pdf,.jpg,.jpeg,.png,.txt,application/pdf,image/jpeg,image/png,text/plain"></label><div class="actions span2"><button class="primary" type="button" id="uploadPropertyDocument">Upload to this property</button><button class="secondary" type="button" id="refreshPropertyDocuments">Refresh documents</button></div></div>
+ <p class="muted" id="propertyDocumentStatus" aria-live="polite">Choose a property above to manage its documents. Upload requires an active encrypted cloud account.</p>
+ <div id="propertyDocumentList"><div class="empty">No property selected.</div></div>
+ <p class="muted">Files are encrypted at rest in your account. Current limits: 4 files and 1.2 MB total per property; 300 KB per file. Uploading marks a checklist item as received only after you attach it. It does not authenticate or verify the document.</p>
+</div>
 <div class="diligence-progress"><div><b id="diligenceProgressText">0 of 24 completed</b><span id="diligenceProgressPercent">0%</span></div><div class="score-track"><i id="diligenceProgressBar" style="width:0%"></i></div></div>
 <div id="diligenceChecklist"></div>
 <div class="panel subpanel" id="propertyCompsPanel">
