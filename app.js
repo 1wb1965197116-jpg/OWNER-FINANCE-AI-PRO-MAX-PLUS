@@ -11,7 +11,7 @@ document.querySelectorAll("[data-view]").forEach(b=>b.addEventListener("click",(
 document.querySelectorAll("[data-go]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.go)));
 document.getElementById("newDealBtn").onclick=()=>go("deals");
 function dealScore(d){const c=d.metrics||calc(d),price=num(d.asking),rent=num(d.rent),arv=num(d.arv),rep=num(d.repairs),cash=num(c.cash);let score=0,flags=[];if(rent>0){if(c.cashflow>0)score+=15;if(c.cashflow>=500)score+=5;if(c.dscr>=1.25)score+=15;else if(c.dscr>=1)score+=9;else flags.push('Rent does not cover estimated debt and entered expenses')}else flags.push('Monthly rent is missing');if(arv>0&&price>0){const margin=(arv-price-rep-num(d.closing))/arv;if(margin>=.20)score+=20;else if(margin>=.10)score+=14;else if(margin>0)score+=7;else flags.push('Entered ARV does not exceed price, repairs and closing costs')}else flags.push('ARV is missing');if(price>0&&rep>=0){const rr=rep/price;if(rr<=.10)score+=10;else if(rr<=.20)score+=6;else score+=2}else flags.push('Asking price or repair estimate is missing');if(cash>0&&rent>0){const coc=(c.cashflow*12)/cash;if(coc>=.15)score+=15;else if(coc>=.08)score+=10;else if(coc>0)score+=5}else flags.push('Cash required or rent data is incomplete');if(num(d.expenses)>0)score+=5;else flags.push('Taxes, insurance and HOA/operating expenses need confirmation');if(num(d.rate)>0)score+=5;else if(d.strategy!=='Cash purchase')flags.push('Financing rate is missing');if(price>0)score+=5;if(num(d.balloon)>0)flags.push('Balloon payoff date requires a repayment plan');if(String(d.strategy||'').includes('Subject-to'))flags.push('Subject-to: review due-on-sale, existing loan and insurance risks');if(!d.address)flags.push('Property address is missing');return{score:Math.max(0,Math.min(100,Math.round(score))),label:score>=80?'Strong preliminary screen':score>=60?'Worth further review':score>=40?'Needs more diligence':'Weak or incomplete screen',flags};}
-window.addEventListener("load",()=>{renderDealRiskBoard();renderAcquisitionOpportunityQueue();renderDealCommandCenter();const b=document.getElementById("refreshDealRisk");if(b)b.addEventListener("click",renderDealRiskBoard);const q=document.getElementById("refreshAcquisitionQueue");if(q)q.addEventListener("click",renderAcquisitionOpportunityQueue);const cc=document.getElementById("refreshDealCommandCenter");if(cc)cc.addEventListener("click",renderDealCommandCenter)});
+window.addEventListener("load",()=>{renderDealRiskBoard();renderAcquisitionOpportunityQueue();renderDealCommandCenter();renderParallelOperationsBoard();const b=document.getElementById("refreshDealRisk");if(b)b.addEventListener("click",renderDealRiskBoard);const q=document.getElementById("refreshAcquisitionQueue");if(q)q.addEventListener("click",renderAcquisitionOpportunityQueue);const cc=document.getElementById("refreshDealCommandCenter");if(cc)cc.addEventListener("click",renderDealCommandCenter);const po=document.getElementById("refreshParallelOperations");if(po)po.addEventListener("click",renderParallelOperationsBoard)});
 function renderDealRiskBoard(){
  const host=document.getElementById("dealRiskBoard");if(!host)return;
  const engine=window.OwnerFinanceRisk;if(!engine){host.textContent="Risk engine did not load. Refresh the page.";return}
@@ -51,19 +51,59 @@ function renderDealCommandCenter(){
  host.querySelectorAll("[data-command-open]").forEach(b=>b.onclick=()=>{const d=deals.find(x=>String(x.id)===b.dataset.commandOpen);if(d){activeDealId=d.id;showAnalysis(d);go("deals")}});
 }
 
+ 
+function renderParallelOperationsBoard(){
+ const host=document.getElementById("parallelOperationsBoard");if(!host)return;
+ const list=Array.isArray(deals)?deals:[];
+ const sellers=Array.isArray(sellerLeads)?sellerLeads:[];
+ const count=(rows,predicate)=>rows.filter(predicate).length;
+ const underwriting=count(list,d=>["queued","running"].includes(d.autoUnderwriting?.status));
+ const underwritingDone=count(list,d=>["complete","partial"].includes(d.autoUnderwriting?.status));
+ const disposition=count(list,d=>["queued","running","partial"].includes(d.disposition?.status));
+ const screening=count(sellers,s=>["queued","running"].includes(s.aiScreening?.status));
+ const evidence=count(list,d=>Array.isArray(d.propertyEvidenceFiles)?d.propertyEvidenceFiles.filter(x=>["queued","running"].includes(x.automationReview?.status)).length>0:false);
+ const stages={not_started:0,in_progress:0,awaiting_owner_approval:0,completed:0,blocked:0};
+ for(const d of list){const w=d.executionWorkspace?.stages||{};for(const s of Object.values(w)){if(Object.prototype.hasOwnProperty.call(stages,s?.status))stages[s.status]++}}
+ const closed=count(list,d=>d.status==="Closed"&&d.closeout?.ownerConfirmedAt&&d.closeout?.closedDate===new Date().toLocaleDateString("en-CA"));
+ const pending=list.filter(d=>d.status!=="Closed").length;
+ const metrics=[
+  ["Properties in pipeline",list.length],
+  ["AI underwriting active / queued",underwriting],
+  ["AI underwriting reviewed",underwritingDone],
+  ["Disposition work active / queued",disposition],
+  ["Seller screening active / queued",screening],
+  ["Owner-confirmed closings today",closed],
+  ["Open transactions",pending],
+  ["Browser queue waiting",autoUnderwritingQueue.length]
+ ];
+ const tiles=metrics.map(([label,value])=>'<div><small>'+esc(label)+'</small><b>'+Number(value).toLocaleString("en-US")+'</b></div>').join("");
+ const stageRows=Object.entries(stages).map(([status,value])=>'<span>'+esc(status.replaceAll("_"," "))+'</span><b>'+value+'</b>').join("");
+ host.innerHTML='<div class="production-metrics">'+tiles+'</div><div class="production-metrics"><div><small>Execution checklist stage counts across this device</small><b>'+Object.values(stages).reduce((a,b)=>a+b,0)+'</b></div><div><small>Awaiting owner approval</small><b>'+stages.awaiting_owner_approval+'</b></div><div><small>Blocked stages</small><b>'+stages.blocked+'</b></div><div><small>Completed checklist stages</small><b>'+stages.completed+'</b></div></div><div class="crm-card"><div><b>Execution stage distribution</b><div class="production-metrics">'+stageRows+'</div></div></div><p class="muted">This is a device-level operations snapshot, not a cloud-wide company report. Background worker tasks are separately claimed and processed with a three-job concurrency limit; property updates are saved under workspace locking. Actual closing count includes only deals marked Closed with an owner-confirmed closing date. No AI estimate is counted as a closing.</p>';
+}
+
 function calc(d){const price=num(d.asking),arv=num(d.arv),rep=num(d.repairs),down=num(d.down),rate=num(d.rate)/1200,years=num(d.years)||30,loan=Math.max(0,price-down),n=years*12,payment=rate?loan*rate/(1-Math.pow(1+rate,-n)):loan/Math.max(n,1),monthly=payment+num(d.expenses),rent=num(d.rent),cash=down+rep+num(d.closing),equity=arv-price-rep-num(d.closing),cashflow=rent-monthly;return{loan,payment,monthly,cash,equity,cashflow,cap:arv?equity/arv*100:0,dscr:monthly?rent/monthly:0}}
 
-let autoUnderwritingQueue=Promise.resolve();
+const AUTO_UNDERWRITING_CONCURRENCY=3;
+const autoUnderwritingQueue=[];
+let autoUnderwritingActive=0;
+function pumpAutoUnderwritingQueue(){
+ while(autoUnderwritingActive<AUTO_UNDERWRITING_CONCURRENCY&&autoUnderwritingQueue.length){
+  const d=autoUnderwritingQueue.shift();if(!d||!d.id)continue;
+  autoUnderwritingActive++;
+  Promise.resolve().then(()=>runAutoUnderwriting(d)).catch(err=>{
+   d.autoUnderwriting={...(d.autoUnderwriting||{}),status:"partial",completedAt:new Date().toISOString(),message:"Automatic screening stopped: "+String(err.message||err).slice(0,300)};
+   try{d.metrics=calc(d);persist();if(activeDealId===d.id)showAnalysis(d)}catch{}
+  }).finally(()=>{autoUnderwritingActive=Math.max(0,autoUnderwritingActive-1);pumpAutoUnderwritingQueue()});
+ }
+}
 function queueAutoUnderwriting(d,resume=false){
  if(!d||!d.id)return;
  if(!resume&&d.autoUnderwriting&&["queued","running","complete"].includes(d.autoUnderwriting.status))return;
  if(!resume&&d.autoUnderwriting?.status==="partial"&&Date.now()-Date.parse(d.autoUnderwriting.completedAt||d.autoUnderwriting.queuedAt||0)<15*60*1000)return;
- d.autoUnderwriting={status:"queued",queuedAt:new Date().toISOString(),message:"Queued for automatic Deal Analyzer, RentCast and AI screening."};
+ if(autoUnderwritingQueue.some(x=>String(x.id)===String(d.id)))return;
+ d.autoUnderwriting={status:"queued",queuedAt:new Date().toISOString(),message:"Queued for automatic Deal Analyzer, RentCast and AI screening. Up to three separate properties can be processed concurrently."};
  try{persist()}catch{}
- autoUnderwritingQueue=autoUnderwritingQueue.then(()=>runAutoUnderwriting(d)).catch(err=>{
-  d.autoUnderwriting={...(d.autoUnderwriting||{}),status:"partial",completedAt:new Date().toISOString(),message:"Automatic screening stopped: "+String(err.message||err).slice(0,300)};
-  try{d.metrics=calc(d);persist();if(activeDealId===d.id)showAnalysis(d)}catch{}
- });
+ autoUnderwritingQueue.push(d);pumpAutoUnderwritingQueue();
 }
 async function runAutoUnderwriting(d){
  if(!d||!d.id)return;
@@ -179,6 +219,7 @@ function renderPipelineAudit(){
  history.className="crm-list";history.innerHTML=events.map(x=>{const h=x.history;const decisionLabel=({approve_followup:"Approved follow-up",request_information:"Requested more information",decline:"Declined buyer response"})[h.decision]||h.decision||"reviewed";const label=h.type==="buyer_response_received"?"Buyer response: "+(h.response||"received"):h.type==="buyer_response_reviewed"?"Owner decision: "+decisionLabel:h.type==="closeout_updated"?"Closing figures updated":(h.from||"Unknown")+" → "+(h.to||"Unknown");const detail=h.type==="buyer_response_received"||h.type==="buyer_response_reviewed"?(h.buyerName||"Buyer")+(h.notes?" · "+h.notes:""):h.type==="closeout_updated"?"Owner confirmed closing date "+(h.closedDate||"not entered")+" · fields: "+(h.fields||[]).join(", "):(h.source||"Owner");return '<div class="crm-card"><div><b>'+esc(x.deal.address||"Property address not entered")+'</b><small>'+esc(label)+'</small><small>'+esc(detail)+' · '+esc(h.at?new Date(h.at).toLocaleString():"Time unavailable")+'</small></div></div>'}).join("");
 }
 window.addEventListener("ofpm:deal-activity-updated",renderPipelineAudit);function renderAll(){renderDealRiskBoard();renderAcquisitionOpportunityQueue();renderDealCommandCenter();renderReadinessDashboard();renderPipelineAudit();renderComparisonOptions();renderPortfolio();renderCompletedDeals();renderSellerCRM();renderBuyerBoard();document.getElementById("statDeals").textContent=deals.length;document.getElementById("statEquity").textContent=money(deals.reduce((s,d)=>s+num(d.metrics?.equity),0));document.getElementById("statApprovals").textContent=deals.filter(d=>d.offerDraft&&!d.approved).length;const recent=deals.slice(0,5);document.getElementById("recentDeals").innerHTML=recent.length?'<div class="tablewrap"><table><thead><tr><th>Property</th><th>Profile</th><th>Strategy</th><th>Asking</th></tr></thead><tbody>'+recent.map(d=>'<tr><td>'+esc(d.address)+'</td><td>'+esc(d.profile)+'</td><td>'+esc(d.strategy)+'</td><td>'+money(d.asking)+'</td></tr>').join("")+'</tbody></table></div>':'<div class="empty">No deals yet. Start by analyzing your first property.</div>';const pipe=document.getElementById("pipelineTable");pipe.innerHTML=deals.length?'<div class="tablewrap"><table><thead><tr><th>Property</th><th>Profile</th><th>Strategy</th><th>Asking</th><th>Est. equity</th><th>Screen score</th><th>Stage</th><th></th></tr></thead><tbody>'+[...deals].sort((a,b)=>dealScore(b).score-dealScore(a).score).map(d=>'<tr><td>'+esc(d.address)+'</td><td>'+esc(d.profile)+'</td><td>'+esc(d.strategy)+'</td><td>'+money(d.asking)+'</td><td>'+money(d.metrics?.equity)+'</td><td><b>'+dealScore(d).score+'/100</b></td><td><select class="statusselect" data-status="'+d.id+'">'+["New lead","Researching","Contacted","Negotiating","Offer draft","Under contract","Due diligence","Closed","Rejected"].map(s=>'<option '+(d.status===s?'selected':'')+'>'+s+'</option>').join("")+'</select></td><td><button class="textbtn" data-open="'+d.id+'">Open</button></td></tr>').join("")+'</tbody></table></div>':'<div class="empty">No deals saved yet.</div>';document.querySelectorAll("[data-status]").forEach(el=>el.onchange=()=>{const d=deals.find(x=>x.id===el.dataset.status);if(!d)return;const next=el.value;if(next==="Closed"&&d.status!=="Closed"){const today=new Date().toISOString().slice(0,10);if(!confirm("Confirm this transaction has actually completed and closed? A buyer response, accepted draft, or pending contract is not a closing.")){el.value=d.status||"New lead";return}const entered=prompt("Enter the actual closing date (YYYY-MM-DD):",d.closeout?.closedDate||today);if(entered===null){el.value=d.status||"New lead";return}if(!/^\d{4}-\d{2}-\d{2}$/.test(entered)||(()=>{const p=entered.split("-").map(Number);const dt=new Date(p[0],p[1]-1,p[2]);return !Number.isFinite(dt.getTime())||dt.getFullYear()!==p[0]||dt.getMonth()!==p[1]-1||dt.getDate()!==p[2]})()){alert("Enter a valid closing date in YYYY-MM-DD format. The deal stage was not changed.");el.value=d.status||"New lead";return}d.closeout={...(d.closeout||{}),closedDate:entered,ownerConfirmedAt:new Date().toISOString()}}recordDealStage(d,next,"Pipeline stage change");persist()});document.querySelectorAll("[data-open]").forEach(el=>el.onclick=()=>{const d=deals.find(x=>x.id===el.dataset.open);if(d){activeDealId=d.id;showAnalysis(d);go("deals")}});fillDocSelect(document.getElementById("documentDeal").value);renderDiligenceDealOptions()}
+ try{renderParallelOperationsBoard()}catch{}
 function fillDocSelect(selected){const el=document.getElementById("documentDeal");const prev=selected||el.value;el.innerHTML='<option value="">Select a deal</option>'+deals.map(d=>'<option value="'+d.id+'">'+esc(d.address)+' — '+esc(d.strategy)+'</option>').join("");if(deals.some(d=>d.id===prev))el.value=prev}
 document.getElementById("draftOffer").onclick=()=>{const id=document.getElementById("documentDeal").value,d=deals.find(x=>x.id===id);if(!d){alert("Choose a saved deal first.");return}const amount=num(document.getElementById("offerAmount").value),earnest=num(document.getElementById("earnest").value),terms=document.getElementById("terms").value.trim();if(!amount){alert("Enter a proposed offer amount.");return}const draft='NON-BINDING OFFER DISCUSSION DRAFT — NOT A CONTRACT\n\nProperty: '+d.address+'\nBuyer profile: '+d.profile+'\nProposed strategy: '+d.strategy+'\nAsking price provided: '+money(d.asking)+'\nProposed offer amount: '+money(amount)+'\nProposed earnest money: '+money(earnest)+'\n\nProposed terms / contingencies:\n'+(terms||"To be negotiated and documented in attorney-prepared agreement.")+'\n\nSUBJECT TO: independent property and title due diligence; inspection; financing and underwriting; review of leases, liens, taxes and existing loans; insurance availability; required seller/lender/servicer consents; applicable federal, state and local disclosures; and approval of final written documents by buyer and qualified local counsel. No binding agreement is formed by this planning draft. Do not sign or send this draft as a contract.';lastOffer=draft;d.offerDraft=draft;d.approved=false;recordDealStage(d,"Offer draft","Non-binding draft prepared");persist();const out=document.getElementById("offerOutput");out.textContent=draft;out.classList.remove("hidden");document.getElementById("approveOffer").disabled=false;};
 document.getElementById("approveOffer").onclick=()=>{const d=deals.find(x=>x.id===document.getElementById("documentDeal").value);if(!d?.offerDraft)return;if(!confirm("Confirm you reviewed this planning draft and want to mark it approved for your own next-step review? This does not send it or make it a contract."))return;d.approved=true;recordDealStage(d,"Offer draft","Owner reviewed offer draft");persist();alert("Marked approved in this local workspace. Nothing was sent.");};
