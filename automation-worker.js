@@ -769,65 +769,41 @@ function sellerContext(seller) {
     busy = true;
     try {
       const users = await listUserIds();
-      let processed = 0;
+      const tasks = [];
+      const stages = [
+        ["seller screening", claimNextScreening, processScreening, saveScreeningResult, "Background seller screening completed."],
+        ["seller evidence review", claimNextEvidenceReview, processEvidenceReview, saveEvidenceReview, "Background seller evidence review completed."],
+        ["property underwriting", claimNextUnderwriting, processUnderwriting, saveUnderwritingResult, "Background property underwriting completed."],
+        ["buyer disposition", claimNextDisposition, processDisposition, saveDispositionResult, "Background buyer matching and deal package completed."],
+        ["buyer discovery", claimNextBuyerDiscovery, processBuyerDiscovery, saveBuyerDiscoveryResult, "Background public buyer discovery completed."],
+        ["buyer verification research", claimNextBuyerVerification, processBuyerVerification, saveBuyerVerificationResult, "Background public buyer evidence review completed; owner verification remains required."]
+      ];
       for (const userId of users) {
-        if (stopped || processed >= MAX_PER_CYCLE) break;
-        let screening;
-        try { screening = await claimNextScreening(userId); }
-        catch (e) { logger.error("Automation worker screening claim failed:",String(e.message||e).slice(0,180)); }
-        if (screening) {
-          processed++;
-          try { const result=await processScreening(screening); await saveScreeningResult(screening,result,""); logger.info("Background seller screening completed."); }
-          catch (e) { try { await saveScreeningResult(screening,null,e.message||"Seller screening failed."); } catch(saveError){logger.error("Seller screening save failed:",String(saveError.message||saveError).slice(0,180));} logger.error("Background seller screening failed:",String(e.message||e).slice(0,180)); }
-        }
-        if (stopped || processed >= MAX_PER_CYCLE) break;
-        let evidenceJob;
-        try { evidenceJob = await claimNextEvidenceReview(userId); }
-        catch (e) { logger.error("Automation worker evidence claim failed:",String(e.message||e).slice(0,180)); }
-        if (evidenceJob) {
-          processed++;
-          try { const result=await processEvidenceReview(evidenceJob); await saveEvidenceReview(evidenceJob,result,""); logger.info("Background seller evidence review completed."); }
-          catch (e) { try { await saveEvidenceReview(evidenceJob,null,e.message||"Document review failed."); } catch(saveError){logger.error("Evidence review save failed:",String(saveError.message||saveError).slice(0,180));} logger.error("Background seller evidence review failed:",String(e.message||e).slice(0,180)); }
-        }
-        if (stopped || processed >= MAX_PER_CYCLE) break;
-        let underwriting;
-        try { underwriting = await claimNextUnderwriting(userId); }
-        catch (e) { logger.error("Automation worker underwriting claim failed:",String(e.message||e).slice(0,180)); }
-        if (underwriting) {
-          processed++;
-          try { const result=await processUnderwriting(underwriting); await saveUnderwritingResult(underwriting,result,""); logger.info("Background property underwriting completed."); }
-          catch (e) { try { await saveUnderwritingResult(underwriting,null,e.message||"Underwriting failed."); } catch(saveError){logger.error("Underwriting result save failed:",String(saveError.message||saveError).slice(0,180));} logger.error("Background property underwriting failed:",String(e.message||e).slice(0,180)); }
-        }
-        if (stopped || processed >= MAX_PER_CYCLE) break;
-        let dispositionJob;
-        try { dispositionJob = await claimNextDisposition(userId); }
-        catch (e) { logger.error("Automation worker disposition claim failed:",String(e.message||e).slice(0,180)); }
-        if (dispositionJob) {
-          processed++;
-          try { const result=await processDisposition(dispositionJob); await saveDispositionResult(dispositionJob,result,""); logger.info("Background buyer matching and deal package completed."); }
-          catch (e) { try { await saveDispositionResult(dispositionJob,null,e.message||"Disposition preparation failed."); } catch(saveError){logger.error("Disposition result save failed:",String(saveError.message||saveError).slice(0,180));} logger.error("Background buyer matching failed:",String(e.message||e).slice(0,180)); }
-        }
-        if (!stopped && processed < MAX_PER_CYCLE) {
-          let buyerDiscovery;
-          try { buyerDiscovery = await claimNextBuyerDiscovery(userId); }
-          catch (e) { logger.error("Automation worker buyer discovery claim failed:",String(e.message||e).slice(0,180)); }
-          if (buyerDiscovery) {
-            processed++;
-            try { const result=await processBuyerDiscovery(buyerDiscovery); await saveBuyerDiscoveryResult(buyerDiscovery,result,""); logger.info("Background public buyer discovery completed."); }
-            catch (e) { try { await saveBuyerDiscoveryResult(buyerDiscovery,null,e.message||"Buyer discovery failed."); } catch(saveError){logger.error("Buyer discovery save failed:",String(saveError.message||saveError).slice(0,180));} logger.error("Background public buyer discovery failed:",String(e.message||e).slice(0,180)); }
+        if (stopped || tasks.length >= MAX_PER_CYCLE) break;
+        for (const [label, claim, process, save, success] of stages) {
+          if (stopped || tasks.length >= MAX_PER_CYCLE) break;
+          try {
+            const job = await claim.call(null, userId);
+            if (job) tasks.push({ userId, label, job, process, save, success });
+          } catch (e) {
+            logger.error("Automation worker " + label + " claim failed:", String(e.message || e).slice(0,180));
           }
         }
-        if (!stopped && processed < MAX_PER_CYCLE) {
-          let buyerVerification;
-          try { buyerVerification = await claimNextBuyerVerification(userId); }
-          catch (e) { logger.error("Automation worker buyer verification claim failed:",String(e.message||e).slice(0,180)); }
-          if (buyerVerification) {
-            processed++;
-            try { const result=await processBuyerVerification(buyerVerification); await saveBuyerVerificationResult(buyerVerification,result,""); logger.info("Background public buyer evidence review completed; owner verification remains required."); }
-            catch (e) { try { await saveBuyerVerificationResult(buyerVerification,null,e.message||"Buyer verification research failed."); } catch(saveError){logger.error("Buyer verification save failed:",String(saveError.message||saveError).slice(0,180));} logger.error("Background public buyer evidence review failed:",String(e.message||e).slice(0,180)); }
-          }
+      }
+      await runBounded(tasks, MAX_PER_CYCLE, async task => {
+        try {
+          const result = await task.process(task.job);
+          await task.save(task.job, result, "");
+          logger.info(task.success);
+        } catch (e) {
+          try { await task.save(task.job, null, e.message || (task.label + " failed.")); }
+          catch (saveError) { logger.error("Automation worker " + task.label + " save failed:", String(saveError.message || saveError).slice(0,180)); }
+          logger.error("Background " + task.label + " failed:", String(e.message || e).slice(0,180));
         }
-        if (!stopped && processed < MAX_PER_CYCLE) {
+      });
+      if (!stopped) {
+        for (const userId of users) {
+          if (stopped) break;
           try { await processCombinedEvidenceReports(userId); }
           catch (e) { logger.error("Background combined evidence report failed:",String(e.message||e).slice(0,180)); }
         }
@@ -835,6 +811,18 @@ function sellerContext(seller) {
     } catch (e) {
       logger.error("Automation worker cycle failed:",String(e.message||e).slice(0,180));
     } finally { busy=false; }
+  }
+
+  async function runBounded(items, limit, handler) {
+    const queue = Array.isArray(items) ? items.slice() : [];
+    const count = Math.max(1, Math.min(Number(limit) || 1, queue.length || 1));
+    const runners = Array.from({ length: count }, async () => {
+      while (queue.length) {
+        const item = queue.shift();
+        if (item !== undefined) await handler(item);
+      }
+    });
+    await Promise.all(runners);
   }
 
   async function processScreening(job) {
@@ -869,4 +857,4 @@ function sellerContext(seller) {
   return {start,stop,runCycle};
 }
 
-module.exports={createWorker,buildSellerDealLinkage,parseQualificationChecklist,isScreeningEligible,isUnderwritingEligible,isEvidenceReviewEligible,isDispositionEligible,isBuyerDiscoveryEligible,isBuyerVerificationEligible,marketFingerprint,buildBuyerDiscoveryPrompt,buildBuyerVerificationPrompt,parseBuyerVerificationOutput,calculateMetrics,buildSellerScreeningPrompt};
+module.exports={createWorker,runBounded,buildSellerDealLinkage,parseQualificationChecklist,isScreeningEligible,isUnderwritingEligible,isEvidenceReviewEligible,isDispositionEligible,isBuyerDiscoveryEligible,isBuyerVerificationEligible,marketFingerprint,buildBuyerDiscoveryPrompt,buildBuyerVerificationPrompt,parseBuyerVerificationOutput,calculateMetrics,buildSellerScreeningPrompt};
