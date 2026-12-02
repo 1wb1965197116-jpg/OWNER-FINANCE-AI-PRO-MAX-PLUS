@@ -8,10 +8,15 @@
   state:norm([d.state,d.address].filter(Boolean).join(" ")),
   city:norm([d.city,d.address].filter(Boolean).join(" ")),
   county:norm([d.county,d.address].filter(Boolean).join(" ")),
-  zip:String(d.zipCode||d.zip||d.address||"").match(/\b\d{5}(?:-\d{4})?\b/)?.[0]||""
+  zip:String(d.zipCode||d.zip||d.address||"").match(/\b\d{5}(?:-\d{4})?\b/)?.[0]||"",
+  country:norm(d.country||"")
  });
  function locationMatch(b,d){
-  const states=tokens([b.states,b.markets].filter(Boolean).join(",")),cities=tokens(b.cities),zips=tokens(b.zipCodes),p=locationParts(d);
+  const states=tokens([b.states,b.markets].filter(Boolean).join(",")),cities=tokens([b.cities,b.counties,b.parishes].filter(Boolean).join(",")),zips=tokens(b.zipCodes),p=locationParts(d);
+  const countryNames=["united states","usa","us","barbados","canada","united kingdom","uk","jamaica","trinidad and tobago","bahamas","mexico","dominican republic","cayman islands","grenada","saint lucia","st lucia","antigua and barbuda","belize","guyana"];
+  const countryCriteria=states.filter(x=>countryNames.includes(x));
+  if(p.country&&countryCriteria.length&&!countryCriteria.some(x=>x===p.country||((x==="usa"||x==="us")&&p.country==="united states")||(x==="uk"&&p.country==="united kingdom")))return {known:true,fit:false,reason:"Property country is outside buyer target countries"};
+  if(p.country&&countryCriteria.some(x=>x===p.country||((x==="usa"||x==="us")&&p.country==="united states")||(x==="uk"&&p.country==="united kingdom")))return {known:true,fit:true,reason:"Property country fits buyer target countries"};
   if([...states,...cities,...zips].some(x=>/^(nationwide|all states|united states|usa|us)$/.test(x)))return {known:true,fit:true,reason:"Nationwide target market fits"};
   const configured=states.length+cities.length+zips.length;
   if(!configured)return {known:false,fit:true,reason:"Buyer target market not recorded"};
@@ -47,8 +52,10 @@
   const price=Number(d.asking),min=Number(b.minBudget),max=Number(b.maxBudget);
   if(!(price>0))unknown.push("Asking price not recorded");
   else if(!(b.minBudget||b.maxBudget))unknown.push("Buyer price range not recorded");
+  else if(!b.currency||!d.currency)unknown.push("Buyer or property currency not recorded — budget comparison withheld");
+  else if(norm(b.currency)!==norm(d.currency))conflicts.push("Buyer budget currency differs from property currency; no FX conversion is applied");
   else if((b.minBudget&&Number.isFinite(min)&&price<min)||(b.maxBudget&&Number.isFinite(max)&&price>max))conflicts.push("Asking price outside buyer range");
-  else why.push("Asking price within buyer range");
+  else why.push("Asking price within buyer range and same currency");
   const bt=norm(b.propertyTypes),dt=norm(d.propertyType);
   if(!bt||!dt)unknown.push("Property type not fully recorded");
   else if(bt==="all"||bt===dt||(bt==="multifamily"&&(units[dt]>=2||dt==="multifamily"))||(bt==="six family or larger"&&(units[dt]>=6||dt==="multifamily"))||(units[bt]&&units[dt]&&units[bt]<6&&units[dt]<=units[bt]+1))why.push("Property type fits");
