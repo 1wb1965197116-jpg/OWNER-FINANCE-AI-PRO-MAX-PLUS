@@ -69,6 +69,7 @@
  }
  function approveLocalRecord(item){
   const baseline=readBaseline();if(!baseline[item.key])baseline[item.key]={updatedAt:item.updatedAt,records:{},approvedRecords:[]};
+  baseline[item.key].updatedAt=item.updatedAt;baseline[item.key].records=baseline[item.key].records||{};baseline[item.key].records[item.id]={fields:fieldHashes(item.cloud)};
   const approved=new Set(baseline[item.key].approvedRecords||[]);approved.add(item.id);baseline[item.key].approvedRecords=[...approved];writeBaseline(baseline);
   const current=recordArray(localValue(item.key));localStorage.setItem(item.key,JSON.stringify(current));
   if(status)status.textContent="You approved this entire record from this device. It will upload only if the cloud version has not changed again.";
@@ -84,7 +85,7 @@
  function render(list){
   if(!items||!status)return;
   items.replaceChildren();
-  if(!list.length){status.textContent="Cloud checked. No deal or seller-record differences were found.";return}
+  if(!list.length){status.textContent="Cloud checked. No synchronized app-record differences were found.";return}
   const missing=list.filter(x=>x.kind==="missing").length,conflicts=list.filter(x=>x.kind==="conflict").length;
   status.textContent="Cloud checked just now: "+conflicts+" record(s) need review; "+missing+" cloud record(s) are missing on this device. Nothing was overwritten.";
   for(const item of list){
