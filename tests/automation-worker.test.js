@@ -472,3 +472,8 @@ test("property document AI reading normalizer preserves extracted fields and mar
 test("property document AI reader uses original encrypted file and never changes diligence status",()=>{
  const server=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8"),app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");assert.match(server,/propertyReviewMatch/);assert.match(server,/input_file/);assert.match(server,/input_image/);assert.match(server,/property_evidence_review/);assert.match(server,/AI extraction from the uploaded file only/);assert.match(app,/Read with AI/);assert.match(app,/AI document reading · Unverified/);
 });
+
+
+test("property cross-document comparison is scoped to the property and preserves originals",()=>{
+ const server=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8"),app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8"),html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");assert.match(server,/property_evidence_cross_report/);assert.match(server,/ready\.length<2/);assert.match(server,/Compare only the supplied AI document extractions/);assert.match(server,/No property inputs or diligence statuses were changed/);assert.match(app,/Compare all AI-read documents/);assert.match(app,/Possible discrepancies/);assert.match(html,/comparePropertyDocuments/);
+});
