@@ -5,7 +5,7 @@
  function normalizeRecord(raw={}){
   if(raw===true)raw={status:"owner_reviewed"};
   const status=STATUSES.includes(raw.status)?raw.status:"open";
-  return {status,sourceName:String(raw.sourceName||"").slice(0,180),sourceUrl:String(raw.sourceUrl||"").slice(0,1000),checkedAt:String(raw.checkedAt||"").slice(0,40),notes:String(raw.notes||"").slice(0,3000)};
+  return {status,sourceName:String(raw.sourceName||"").slice(0,180),sourceUrl:String(raw.sourceUrl||"").slice(0,1000),checkedAt:String(raw.checkedAt||"").slice(0,40),notes:String(raw.notes||"").slice(0,3000),documentReferences:(Array.isArray(raw.documentReferences)?raw.documentReferences:[]).slice(0,12).map(x=>({id:String(x.id||"").slice(0,128),sellerLeadId:String(x.sellerLeadId||"").slice(0,128),qualificationItemKey:String(x.qualificationItemKey||"").slice(0,100),fileName:String(x.fileName||"").slice(0,180),storage:String(x.storage||"").slice(0,20),addedAt:String(x.addedAt||"").slice(0,40),aiReviewAt:String(x.aiReviewAt||"").slice(0,40),aiSummary:String(x.aiSummary||"").slice(0,700)})).filter(x=>x.id)};
  }
  function summarize(groups,records={}){
   const rows=[];let counts={open:0,requested:0,received:0,owner_reviewed:0,issue:0,not_applicable:0};
@@ -27,7 +27,21 @@
   const cleanSet=(set)=>set&&typeof set==="object"?{value:Number(set.value??set.rent??set.price)||0,rangeLow:Number(set.rangeLow??set.rentRangeLow??set.priceRangeLow)||0,rangeHigh:Number(set.rangeHigh??set.rentRangeHigh??set.priceRangeHigh)||0,comparables:(Array.isArray(set.comparables)?set.comparables:[]).slice(0,5).map(x=>({formattedAddress:String(x.formattedAddress||"").slice(0,300),price:Number(x.price)||0,rent:Number(x.rent)||0,bedrooms:x.bedrooms??null,bathrooms:x.bathrooms??null,squareFootage:x.squareFootage??null,distance:x.distance??null,correlation:x.correlation??null,status:String(x.status||"").slice(0,80),lastSeenDate:String(x.lastSeenDate||"").slice(0,40)}))}:null;
   return {source:String(raw.source||"").slice(0,80),retrievedAt:String(raw.retrievedAt||"").slice(0,40),addressAtResearch:String(raw.addressAtResearch||"").slice(0,300),notice:String(raw.notice||"").slice(0,500),rent:cleanSet(raw.rent),value:cleanSet(raw.value)};
  }
- const api={STATUSES,LABELS,normalizeRecord,normalizeMarketResearch,summarize,buildReport};
+ function attachEvidenceReference(raw,evidence,sellerLeadId,qualificationItemKey){
+  const record=normalizeRecord(raw||{}),ev=evidence||{};
+  const id=String(ev.id||"").trim();if(!id)throw new Error("A saved evidence ID is required.");
+  if(record.documentReferences.some(x=>x.id===id))return record;
+  if(record.documentReferences.length>=12)throw new Error("This diligence item already has 12 linked documents.");
+  const review=ev.aiReview||{};
+  record.documentReferences.push({id,sellerLeadId:String(sellerLeadId||"").slice(0,128),qualificationItemKey:String(qualificationItemKey||"").slice(0,100),fileName:String(ev.fileName||ev.name||"Evidence file").slice(0,180),storage:String(ev.storage||"").slice(0,20),addedAt:String(ev.addedAt||"").slice(0,40),aiReviewAt:String(review.reviewedAt||"").slice(0,40),aiSummary:String(review.review?.summary||"").slice(0,700)});
+  if(record.status==="open"||record.status==="requested")record.status="received";
+  if(!record.sourceName)record.sourceName=String(ev.fileName||ev.name||"Seller evidence document").slice(0,180);
+  const note="Attached seller evidence: "+String(ev.fileName||ev.name||"Evidence file")+". Attachment records receipt only; owner must inspect the original. "+(review.review?.summary?"AI reading summary (unverified): "+String(review.review.summary).slice(0,500):"No saved AI reading summary.");
+  record.notes=(record.notes?record.notes+"\n":"")+note;
+  record.notes=record.notes.slice(0,3000);
+  return record;
+ }
+ const api={STATUSES,LABELS,normalizeRecord,normalizeMarketResearch,attachEvidenceReference,summarize,buildReport};
  if(typeof module!=="undefined"&&module.exports)module.exports=api;
  if(root)root.OwnerFinanceDiligence=api;
 })(typeof window!=="undefined"?window:globalThis);
