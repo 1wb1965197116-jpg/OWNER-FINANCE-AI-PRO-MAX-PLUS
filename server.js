@@ -529,7 +529,28 @@ const server=http.createServer(async(req,res)=>{
   }catch(e){return json(res,e.name==="TimeoutError"?504:400,{error:e.name==="TimeoutError"?"AI request timed out. Try a shorter question.":e.message||"Unable to process request."})}
  }
 
- if(req.method==="POST"&&url==="/api/research/search"){
+  if(req.method==="POST"&&url==="/api/acquisition/sweep"){
+  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+  if(!rateLimit(req))return json(res,429,{error:"Acquisition research limit reached. Wait 15 minutes and try again."});
+  try{
+   const body=await readBody(req,10000),{buildAcquisitionSweepQueries,normalizeAcquisitionResults}=require("./acquisition-sourcing");
+   const location=String(body.location||"").trim();
+   if(!location||location.length>120)return json(res,400,{error:"Enter a state, city, ZIP code, or United States."});
+   const min=body.minPrice===""||body.minPrice==null?null:Number(body.minPrice),max=body.maxPrice===""||body.maxPrice==null?null:Number(body.maxPrice);
+   if((min!==null&&(!Number.isFinite(min)||min<0))||(max!==null&&(!Number.isFinite(max)||max<0))||(min&&max&&min>max))return json(res,400,{error:"Check the acquisition price range."});
+   if(!process.env.FIRECRAWL_API_KEY)return json(res,503,{error:"AI acquisition sourcing is not connected. Add FIRECRAWL_API_KEY in Render Environment; existing RentCast live listings and search links remain available."});
+   const queries=buildAcquisitionSweepQueries({location,propertyType:body.propertyType,strategy:body.strategy,minPrice:body.minPrice,maxPrice:body.maxPrice});
+   const groups=await Promise.all(queries.map(async item=>{
+    const upstream=await fetch("https://api.firecrawl.dev/v2/search",{method:"POST",headers:{"Authorization":"Bearer "+process.env.FIRECRAWL_API_KEY,"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({query:item.query,limit:5,sources:["web"],scrapeOptions:{formats:["markdown"],onlyMainContent:true}}),signal:AbortSignal.timeout(45000)});
+    const data=await upstream.json().catch(()=>({}));if(!upstream.ok)throw new Error(data.error||data.message||"A public research source failed.");
+    const raw=Array.isArray(data.data)?data.data:(Array.isArray(data.web)?data.web:[]);
+    return {category:item.category,query:item.query,results:raw.map(x=>({title:String(x.title||x.metadata?.title||"Untitled page"),url:String(x.url||x.metadata?.sourceURL||""),description:String(x.description||x.metadata?.description||x.snippet||"")}))};
+   }));
+   const retrievedAt=new Date().toISOString(),results=normalizeAcquisitionResults(groups,retrievedAt);
+   return json(res,200,{source:"Firecrawl public web search",location,retrievedAt,queryCount:queries.length,sourceResultCount:groups.reduce((n,g)=>n+g.results.length,0),count:results.length,groups:groups.map(g=>({category:g.category,count:g.results.length})),results,notice:"Public search results are unverified research leads, not verified active listings, seller identities, ownership, motivation, authority, financing availability, or buyer demand. Confirm every detail with the responsible source before creating a deal or contacting anyone."});
+  }catch(e){return json(res,e.name==="TimeoutError"?504:502,{error:e.name==="TimeoutError"?"Acquisition research timed out. Narrow the location or try again.":e.message||"Acquisition research failed."})}
+ }
+if(req.method==="POST"&&url==="/api/research/search"){
   if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
   if(!rateLimit(req))return json(res,429,{error:"Research limit reached for this session. Wait 15 minutes and try again."});
   try{
