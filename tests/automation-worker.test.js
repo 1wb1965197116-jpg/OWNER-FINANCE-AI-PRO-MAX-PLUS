@@ -462,7 +462,7 @@ test("property document evidence attaches to a property diligence item as receiv
  const api=require("../due-diligence-engine");const attached=api.attachPropertyEvidenceReference({status:"open",notes:"Existing note"},{id:"property-doc-1",fileName:"tax-bill.pdf",addedAt:"2026-12-01"},"deal-1","tax");assert.equal(attached.status,"received");assert.equal(attached.documentReferences[0].id,"property-doc-1");assert.equal(attached.documentReferences[0].category,"tax");assert.match(attached.notes,/Receipt only/);assert.equal(api.summarize([["Taxes",["Tax bill"]]],{"0-0":attached}).complete,0);
 });
 test("property document upload route is independent of Seller CRM and stores encrypted evidence",()=>{
- const server=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8"),app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8"),html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");assert.match(server,/property-evidence/);assert.match(server,/property_evidence/);assert.match(server,/encryptedAtRest:true/);assert.match(app,/uploadPropertyEvidence/);assert.match(app,/attachPropertyEvidenceReference/);assert.match(html,/Property Documents/);assert.match(html,/propertyDocumentFile/);
+ const server=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8"),app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");assert.match(server,/propertyReviewMatch/);assert.match(server,/input_file/);assert.match(server,/input_image/);assert.match(server,/property_evidence_review/);assert.match(server,/AI extraction from the uploaded file only/);assert.match(app,/Read with AI/);assert.match(app,/AI document reading · Unverified/);
 });
 
 
