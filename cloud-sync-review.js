@@ -1,0 +1,116 @@
+/* Deal-by-deal encrypted cloud change detection and owner-reviewed conflict resolution. */
+(()=>{
+ "use strict";
+ const KEYS=["ofpmplus_workspace_v1","ofpmplus_seller_crm_v1"];
+ const POLL_MS=30000, MAX_FIELDS=80;
+ let busy=false,lastSnapshot="",panel=null,status=null,items=null;
+ const safe=(v)=>{try{return JSON.stringify(v)}catch{return String(v)}};
+ const equal=(a,b)=>safe(a)===safe(b);
+ const esc=(s)=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const short=(v)=>{let s=typeof v==="string"?v:safe(v);if(s===undefined)s="undefined";return s.length>500?s.slice(0,500)+"…":s};
+ function api(url){return fetch(url,{credentials:"same-origin",headers:{"Content-Type":"application/json"}}).then(async r=>{let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.error||"Cloud request failed");return d})}
+ function ensureUI(){
+  const root=document.getElementById("cloudSyncControls");if(!root)return false;
+  if(document.getElementById("cloudConflictReview"))return true;
+  panel=document.createElement("section");panel.id="cloudConflictReview";panel.style.cssText="margin-top:16px;padding:14px;border:1px solid var(--line,#bbb);border-radius:12px";
+  panel.innerHTML='<h4 style="margin:0 0 6px">Automatic cloud change detection &amp; review</h4><p class="muted" id="cloudConflictStatus" aria-live="polite">Waiting for secure cloud check…</p><div id="cloudConflictItems"></div>';
+  root.appendChild(panel);status=panel.querySelector("#cloudConflictStatus");items=panel.querySelector("#cloudConflictItems");return true;
+ }
+ function localValue(key){try{const raw=localStorage.getItem(key);return raw===null?null:JSON.parse(raw)}catch{return null}}
+ function getId(x){return x&&x.id!==undefined?String(x.id):null}
+ function dealTitle(x){return x?.address||x?.propertyAddress||x?.name||("Record "+getId(x))}
+ function buildDifferences(local,cloud){
+  const fields=[...new Set([...Object.keys(local||{}),...Object.keys(cloud||{})])].filter(k=>k!=="id"&&!equal(local?.[k],cloud?.[k])).slice(0,MAX_FIELDS);
+  return fields.map(field=>({field,local:local?.[field],cloud:cloud?.[field]}));
+ }
+ function recordArray(value){return Array.isArray(value)?value:[]}
+ function makeItems(local,remote){
+  const output=[];
+  for(const key of KEYS){
+   const l=recordArray(local[key]),r=recordArray(remote[key]);
+   const lm=new Map(l.map(x=>[getId(x),x]).filter(x=>x[0]!==null));
+   const rm=new Map(r.map(x=>[getId(x),x]).filter(x=>x[0]!==null));
+   for(const [id,cloudRec] of rm){
+    const localRec=lm.get(id);
+    if(!localRec){output.push({kind:"missing",key,id,cloud:cloudRec,title:dealTitle(cloudRec)});continue}
+    const diffs=buildDifferences(localRec,cloudRec);
+    if(diffs.length)output.push({kind:"conflict",key,id,local:localRec,cloud:cloudRec,diffs,title:dealTitle(localRec)});
+   }
+  }
+  return output;
+ }
+ function applyChoice(item,field,source){
+  const current=recordArray(localValue(item.key));
+  const idx=current.findIndex(x=>getId(x)===item.id);if(idx<0)return;
+  const updated={...current[idx]};
+  if(source==="cloud"){
+   if(Object.prototype.hasOwnProperty.call(item.cloud,field))updated[field]=item.cloud[field];
+   else delete updated[field];
+  }
+  // Preserve append-only histories from both devices even when another field is selected.
+  for(const historyKey of ["activityHistory","history"]){
+   const a=Array.isArray(updated[historyKey])?updated[historyKey]:[];
+   const b=Array.isArray(item.cloud?.[historyKey])?item.cloud[historyKey]:[];
+   if(a.length||b.length){const seen=new Set();updated[historyKey]=[...a,...b].filter(e=>{const k=e?.id||safe(e);if(seen.has(k))return false;seen.add(k);return true}).slice(-300)}
+  }
+  current[idx]=updated;
+  localStorage.setItem(item.key,JSON.stringify(current));
+  poll(true);
+ }
+ function restoreMissing(item){
+  const current=recordArray(localValue(item.key));
+  if(current.some(x=>getId(x)===item.id))return;
+  current.push(item.cloud);localStorage.setItem(item.key,JSON.stringify(current));poll(true);
+ }
+ function render(list){
+  if(!items||!status)return;
+  items.replaceChildren();
+  if(!list.length){status.textContent="Cloud checked. No deal or seller-record differences were found.";return}
+  const missing=list.filter(x=>x.kind==="missing").length,conflicts=list.filter(x=>x.kind==="conflict").length;
+  status.textContent="Cloud checked just now: "+conflicts+" record(s) need review; "+missing+" cloud record(s) are missing on this device. Nothing was overwritten.";
+  for(const item of list){
+   const card=document.createElement("article");card.style.cssText="padding:12px;margin:10px 0;border:1px solid var(--line,#bbb);border-radius:10px";
+   const heading=document.createElement("strong");heading.textContent=(item.key===KEYS[0]?"Deal: ":"Seller: ")+item.title;card.appendChild(heading);
+   const sub=document.createElement("p");sub.className="muted";sub.textContent=item.kind==="missing"?"This record exists in encrypted cloud storage but not on this device.":"The local and cloud copies differ. Choose the version to keep for each field; other fields are not changed.";card.appendChild(sub);
+   if(item.kind==="missing"){
+    const b=document.createElement("button");b.type="button";b.className="secondary";b.textContent="Restore this record to this device";b.onclick=()=>restoreMissing(item);card.appendChild(b);
+   }else{
+    for(const d of item.diffs){
+     const row=document.createElement("div");row.style.cssText="padding:9px 0;border-top:1px solid var(--line,#ddd)";
+     const label=document.createElement("b");label.textContent=d.field;row.appendChild(label);
+     const values=document.createElement("div");values.style.cssText="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0";
+     const left=document.createElement("div"),right=document.createElement("div");
+     left.innerHTML="<small>THIS DEVICE</small>";const lv=document.createElement("div");lv.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px";lv.textContent=short(d.local);left.appendChild(lv);
+     right.innerHTML="<small>CLOUD</small>";const rv=document.createElement("div");rv.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px";rv.textContent=short(d.cloud);right.appendChild(rv);
+     values.append(left,right);row.appendChild(values);
+     const actions=document.createElement("div");actions.style.cssText="display:flex;gap:8px;flex-wrap:wrap";
+     for(const [choice,labelText] of [["local","Keep this device"],["cloud","Use cloud version"]]){
+      const b=document.createElement("button");b.type="button";b.className="secondary small";b.textContent=labelText;b.onclick=()=>applyChoice(item,d.field,choice);actions.appendChild(b);
+     }
+     row.appendChild(actions);card.appendChild(row);
+    }
+    const note=document.createElement("p");note.className="muted";note.textContent="History fields are combined when a field is resolved. Seller notes, offers, underwriting and closing details remain separate fields and require your selection if they differ.";card.appendChild(note);
+   }
+   items.appendChild(card);
+  }
+ }
+ async function poll(force=false){
+  if(busy)return;
+  if(!ensureUI())return;
+  const root=document.getElementById("cloudSyncControls");if(!root||root.classList.contains("hidden"))return;
+  busy=true;
+  try{
+   const me=await api("/api/auth/me");if(!me.authenticated){status.textContent="Sign in to enable automatic cloud change detection.";return}
+   const result=await api("/api/workspace/sync");
+   const remote={};for(const r of result.records||[])if(KEYS.includes(r.key))remote[r.key]=r.value;
+   const local={};for(const key of KEYS)local[key]=localValue(key);
+   const list=makeItems(local,remote);
+   const snapshot=safe(list.map(x=>({key:x.key,id:x.id,kind:x.kind,diffs:x.diffs?.map(d=>d.field)})));
+   if(force||snapshot!==lastSnapshot){lastSnapshot=snapshot;render(list)}
+   else if(status)status.textContent="Cloud checked just now. "+list.length+" item(s) remain in the review queue; no data was overwritten.";
+  }catch(e){if(status)status.textContent="Cloud change check paused: "+e.message}
+  finally{busy=false}
+ }
+ function start(){if(!ensureUI())return;poll(true);setInterval(()=>poll(false),POLL_MS);document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll(true)});window.addEventListener("focus",()=>poll(true));}
+ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start();
+})();
