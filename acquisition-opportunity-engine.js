@@ -1,0 +1,75 @@
+"use strict";
+(function(root){
+ const clean=v=>String(v??"").trim();
+ const present=v=>v!==null&&v!==undefined&&clean(v)!=="";
+ const count=v=>v===null||v===undefined||v===""?null:(Number.isFinite(Number(v))?Number(v):null);
+ function analyzeOpportunity(deal={},sellerLeads=[],riskEngine=null){
+  const warnings=[],blockers=[],unknown=[];
+  const sellerId=clean(deal.sellerLeadId),linked=sellerId?sellerLeads.filter(s=>clean(s?.id)===sellerId):[];
+  const seller=linked.length===1?linked[0]:null;
+  let sellerStatus="not linked";
+  if(!sellerId)unknown.push("No seller lead is linked to this property");
+  else if(linked.length!==1){blockers.push(linked.length?"Seller link is ambiguous or duplicated":"Linked seller lead was not found");sellerStatus="link unresolved";}
+  else{
+   sellerStatus="linked";
+   const checklist=Array.isArray(seller.aiScreening?.qualificationChecklist)?seller.aiScreening.qualificationChecklist:[];
+   const ownerAttested=checklist.filter(x=>x?.status==="verified"&&x?.verifiedBy==="owner").length;
+   const outstanding=checklist.length-ownerAttested;
+   if(outstanding)warnings.push(outstanding+" seller checklist item(s) still need owner review");
+   if(!checklist.length)unknown.push("Seller qualification checklist has no recorded items");
+   if(clean(seller.address)&&clean(deal.address)&&clean(seller.address).toLowerCase()!==clean(deal.address).toLowerCase())blockers.push("Seller-reported address differs from property address");
+   if(clean(seller.price)&&present(deal.asking)&&Number(seller.price)!==Number(deal.asking))warnings.push("Seller-reported asking price differs from property asking price");
+  }
+  const missingProperty=["address","asking","arv","repairs","rent","expenses"].filter(k=>!present(deal[k]));
+  if(missingProperty.length)unknown.push("Property inputs missing: "+missingProperty.join(", "));
+  const underwriting=deal.autoUnderwriting||{},underwritingStatus=clean(underwriting.status)||"not started";
+  if(!["complete","partial"].includes(underwritingStatus))blockers.push("Property underwriting is not complete");
+  else if(underwritingStatus==="partial")warnings.push("Property underwriting is partial; review failed or unavailable sources");
+  const risk=riskEngine&&typeof riskEngine.analyzeDeal==="function"?riskEngine.analyzeDeal(deal):null;
+  if(!risk)unknown.push("Rule-based deal risk analysis unavailable");
+  else{
+   if(risk.riskLevel==="high")blockers.push("Deal risk engine reports high risk");
+   else if(risk.riskLevel==="medium")warnings.push("Deal risk engine reports moderate risk");
+   if(risk.riskLevel==="unknown")unknown.push("Risk analysis has insufficient financial inputs");
+   if(Array.isArray(risk.flags))warnings.push(...risk.flags);
+  }
+  const snapshots=Array.isArray(deal.financingScenarioSnapshots)?deal.financingScenarioSnapshots:[];
+  const plan=deal.financePlan||{},comparison=plan.comparison||plan.result||{};
+  const scenarios=Array.isArray(comparison.scenarios)?comparison.scenarios:[];
+  const hasFinancing=snapshots.length>0||scenarios.length>0;
+  const financingComplete=hasFinancing&&(snapshots.some(s=>s?.comparison?.scenarios?.some(x=>x?.complete))||scenarios.some(s=>s?.complete));
+  if(!hasFinancing)blockers.push("No saved financing comparison is attached");
+  else if(!financingComplete)warnings.push("Financing comparison exists but no scenario is marked complete");
+  const coverage=deal.disposition?.buyerCoverage||null;
+  let buyerCoverageStatus="unknown — no coverage data";
+  let buyerCounts={savedProfiles:null,criteriaMatches:null,completeCriteriaFits:null,strongCriteriaFits:null,documentedOptInCompleteCriteria:null};
+  if(coverage){
+   buyerCounts={
+    savedProfiles:count(coverage.savedBuyerProfiles),
+    criteriaMatches:count(coverage.potentialCriteriaMatches),
+    completeCriteriaFits:count(coverage.completeCriteriaMatches),
+    strongCriteriaFits:count(coverage.strongCriteriaFits),
+    documentedOptInCompleteCriteria:count(coverage.activeWithDocumentedOptInAndCompleteCriteria)
+   };
+   buyerCoverageStatus=buyerCounts.strongCriteriaFits>0?"criteria-fit coverage recorded":buyerCounts.completeCriteriaFits>0?"complete criteria coverage recorded":"coverage recorded; no complete criteria fit recorded";
+   if(buyerCounts.completeCriteriaFits===null)unknown.push("Buyer criteria coverage counts are incomplete");
+   if(buyerCounts.savedProfiles===0)warnings.push("No saved buyer profiles in the last recorded coverage snapshot");
+  }else unknown.push("Buyer coverage has not been recorded for this deal");
+  // Public research candidates are deliberately excluded: they are not buyer profiles.
+  let score=100;
+  score-=blockers.length*22;score-=Math.min(unknown.length*7,28);score-=Math.min(warnings.length*3,18);
+  if(risk?.riskLevel==="high")score-=20;
+  if(risk?.riskLevel==="medium")score-=8;
+  if(buyerCounts.strongCriteriaFits>0)score+=4;
+  score=Math.max(0,Math.min(100,score));
+  const tier=blockers.length?"Needs resolution":score>=75?"Higher review priority":score>=45?"Further diligence":"Low or unknown readiness";
+  const stage=blockers.some(x=>/seller link|seller-reported address/i.test(x))?"Resolve seller/property link":blockers.some(x=>/underwriting/i.test(x))?"Complete property underwriting":blockers.some(x=>/financing/i.test(x))?"Complete financing comparison":risk?.riskLevel==="high"?"Resolve high-risk flags":unknown.some(x=>/Buyer coverage/.test(x))?"Buyer coverage unknown":"Owner review";
+  return {dealId:clean(deal.id),score,tier,stage,sellerStatus,underwritingStatus,riskLevel:risk?.riskLevel||"unknown",financingStatus:!hasFinancing?"not recorded":financingComplete?"at least one complete scenario":"incomplete scenarios",buyerCoverageStatus,buyerCounts,blockers:[...new Set(blockers)],warnings:[...new Set(warnings)],unknown:[...new Set(unknown)],interpretation:"Workflow review priority only — not a buy recommendation, profitability conclusion, verified buyer demand, appraisal, financing approval or legal opinion. Public research candidates are not counted as buyers. Documented opt-in and criteria fit do not prove funds, authority or commitment. Owner approval is required for every external action."};
+ }
+ function rankOpportunities(deals,sellers=[],riskEngine=null){
+  return (Array.isArray(deals)?deals:[]).filter(Boolean).map(deal=>({deal,analysis:analyzeOpportunity(deal,sellers,riskEngine)})).sort((a,b)=>b.analysis.score-a.analysis.score||a.analysis.blockers.length-b.analysis.blockers.length||String(a.deal.address||"").localeCompare(String(b.deal.address||"")));
+ }
+ const api={analyzeOpportunity,rankOpportunities};
+ if(typeof module!=="undefined"&&module.exports)module.exports=api;
+ if(root)root.OwnerFinanceOpportunities=api;
+})(typeof window!=="undefined"?window:globalThis);
