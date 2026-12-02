@@ -92,12 +92,36 @@
   const fields=["negCounterPrice","negCounterDown","negCounterRate","negCounterYears","negCounterDelay","negCounterDeferred","negCounterBalloon","negCounterCredit"];
   const vals={};for(const id of fields){const e=$(id);if(!e||e.value.trim()===""){vals[id]=null;continue}const n=Number(e.value);if(!Number.isFinite(n)||n<0){$("negHistoryStatus").textContent="Counteroffer fields must be non-negative numbers.";return}vals[id]=n}
   if(!Object.values(vals).some(v=>v!==null)){$("negHistoryStatus").textContent="Enter at least one counteroffer term.";return}
+  if(vals.negCounterPrice!==null&&vals.negCounterDown!==null&&vals.negCounterDown>vals.negCounterPrice){$("negHistoryStatus").textContent="Cash down cannot exceed the counteroffer price.";return}
+  if(vals.negCounterPrice!==null&&vals.negCounterDown!==null&&vals.negCounterDeferred!==null&&vals.negCounterDown+vals.negCounterDeferred>vals.negCounterPrice){$("negHistoryStatus").textContent="Cash down plus deferred down payment cannot exceed the counteroffer price.";return}
   const note=String($("negCounterNotes")?.value||"").trim();
-  const rows=readHistory();rows.push({id:"counter-"+Date.now()+"-"+Math.random().toString(36).slice(2,8),dealId:String(deal.id),address:String(deal.address||""),type:"counteroffer",baselineId:base.id,baselineName:base.name,createdAt:new Date().toISOString(),terms:vals,notes:note,provenance:"Counteroffer terms manually entered by owner; not proof of seller communication or acceptance.",ownerConfirmed:false});
-  writeHistory(rows);$("negHistoryStatus").textContent="Counteroffer comparison record saved. Blank terms remain unknown; this does not indicate seller acceptance.";
-  const host=$("negHistoryList"),delta=$("negCounterDelta");
-  const diffs=[["Cash down",vals.negCounterDown,base.metrics?.upfront],["Monthly payment",null,base.metrics?.payment],["Deferred amount",vals.negCounterDeferred,base.metrics?.deferred],["Balloon months",vals.negCounterBalloon,null]];
-  if(delta)delta.innerHTML='<p><b>Recorded counteroffer vs baseline</b></p><p>Baseline upfront cash: '+money(base.metrics?.upfront)+' · Baseline monthly payment: '+money(base.metrics?.payment)+'</p><p>Counteroffer terms entered: '+Object.entries(vals).filter(([,v])=>v!==null).map(([k,v])=>esc(k.replace("negCounter",""))+": "+(k.includes("Rate")?v+"%":money(v))).join(" · ")+'</p><p class="muted">A full payment/cash-flow delta requires all relevant counteroffer terms plus verified operating figures. No missing term is assumed.</p>';
+  const source=base.inputSnapshot||{},required=[vals.negCounterPrice,vals.negCounterDown,vals.negCounterRate,vals.negCounterYears,vals.negCounterDelay,source.negRent,source.negExpenses,source.negRepairs,source.negClosing];
+  let analysis={complete:false,missing:[]};
+  const labels=["counter price","cash down","interest rate","amortization years","payment delay","baseline monthly rent","baseline monthly operating expenses","baseline repairs","baseline closing costs"];
+  analysis.missing=required.map((x,i)=>x===null||x===undefined?labels[i]:null).filter(Boolean);
+  if(!analysis.missing.length){
+   const principal=vals.negCounterPrice-vals.negCounterDown;
+   const p=payment(principal,vals.negCounterRate,vals.negCounterYears,vals.negCounterDelay);
+   const operating=Number(source.negRent)-Number(source.negExpenses);
+   const net=operating-p.pmt,stress=(Number(source.negRent)*.9)-(Number(source.negExpenses)*1.15)-p.pmt;
+   let upfront=null,appliedCredit=null;
+   if(vals.negCounterCredit!==null){appliedCredit=Math.min(vals.negCounterCredit,Number(source.negRepairs)+Number(source.negClosing));upfront=vals.negCounterDown+Number(source.negRepairs)+Number(source.negClosing)-appliedCredit}
+   let balloon=null;
+   if(vals.negCounterBalloon!==null&&vals.negCounterBalloon>0)balloon=balloonBalance(p.balance,p.r,p.pmt,vals.negCounterBalloon,vals.negCounterYears*12);
+   const baseline=base.metrics||{};
+   const delta=(a,b)=>Number.isFinite(Number(a))&&Number.isFinite(Number(b))?Number(a)-Number(b):null;
+   analysis={complete:true,principal,capitalized:p.balance,payment:p.pmt,net,dscr:p.pmt>0?operating/p.pmt:null,stress,upfront,appliedCredit,balloon,deferred:vals.negCounterDeferred,baseline:{upfront:baseline.upfront??null,payment:baseline.payment??null,net:baseline.net??null,stress:baseline.stress??null,deferred:baseline.deferred??null,balloon:baseline.balloon??null},delta:{upfront:delta(upfront,baseline.upfront),payment:delta(p.pmt,baseline.payment),net:delta(net,baseline.net),stress:delta(stress,baseline.stress)},assumptions:"Counteroffer price/down/rate/amortization/delay are entered terms. Operating rent, expenses, repairs and closing costs are inherited from the saved baseline snapshot, not verified. Interest capitalizes during delay; amortization begins after delay."};
+  }
+  const rows=readHistory();rows.push({id:"counter-"+Date.now()+"-"+Math.random().toString(36).slice(2,8),dealId:String(deal.id),address:String(deal.address||""),type:"counteroffer",baselineId:base.id,baselineName:base.name,createdAt:new Date().toISOString(),terms:vals,analysis,notes:note,provenance:"Counteroffer terms manually entered by owner; not proof of seller communication or acceptance. Calculations inherit operating assumptions from the selected baseline scenario.",ownerConfirmed:false});
+  writeHistory(rows);$("negHistoryStatus").textContent=analysis.complete?"Counteroffer saved and calculated against the selected baseline. Review inherited assumptions and unknown terms; seller acceptance is not implied.":"Counteroffer record saved, but full payment/cash-flow comparison is incomplete. Missing: "+analysis.missing.join(", ");
+  const delta=$("negCounterDelta");
+  const change=(x)=>x===null||x===undefined?"Unknown":(x>0?"+":"")+money(x);
+  if(delta){
+   if(!analysis.complete){delta.innerHTML='<p><b>Counteroffer vs baseline</b></p><p>Full comparison is not available yet. Missing: '+esc(analysis.missing.join(", "))+'. Enter these counteroffer terms and make sure the saved baseline contains rent, expenses, repairs and closing costs.</p>'}
+   else delta.innerHTML='<p><b>Calculated counteroffer vs saved baseline</b></p><div class="production-metrics">'+[
+    ["Counteroffer note principal",money(analysis.principal)],["Balance after payment delay",money(analysis.capitalized)],["Estimated monthly payment",money(analysis.payment)],["Monthly cash after debt",money(analysis.net)],["DSCR",analysis.dscr===null?"Unknown":analysis.dscr.toFixed(2)+"x"],["Stress monthly cash",money(analysis.stress)],["Cash needed (requires entered seller credit)",money(analysis.upfront)],["Deferred amount still owed",money(analysis.deferred)],["Balloon balance",money(analysis.balloon)]
+   ].map(([a,b])=>'<div><small>'+a+'</small><b>'+b+'</b></div>').join("")+'</div><p><b>Change from baseline:</b> upfront cash '+change(analysis.delta.upfront)+' · monthly payment '+change(analysis.delta.payment)+' · monthly cash after debt '+change(analysis.delta.net)+' · stress cash '+change(analysis.delta.stress)+'. Positive payment/upfront changes mean more cash out; positive net changes mean more monthly cash.</p><p class="muted">'+esc(analysis.assumptions)+' A blank seller credit leaves cash needed unknown. A blank balloon term leaves balloon exposure unknown. Deferred down payment is a liability, not free equity. No missing term was treated as zero.</p>'
+  }
  }
  function saveOutcome(){
   const deal=currentDeal();if(!deal){$("negHistoryStatus").textContent="Select one saved property first.";return}
