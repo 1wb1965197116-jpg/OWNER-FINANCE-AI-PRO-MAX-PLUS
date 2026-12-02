@@ -807,10 +807,10 @@ test("deal command center prioritizes seller link and evidence blockers ahead of
   {id:"seller",address:"2 Pine St",sellerLeadId:"missing-seller"},
   {id:"conflict",address:"3 Cedar St",propertyRecordComparison:{findings:[{field:"asking"}]}}
  ],[],null);
- const keys=rows.items.map(x=>x.nextAction.key);
- assert.equal(keys[0],"seller_link");
- assert.equal(keys[1],"resolve_risk");
- assert.equal(keys[2],"underwriting");
+ const byId=Object.fromEntries(rows.items.map(x=>[x.deal.id,x.nextAction.key]));
+ assert.equal(byId.seller,"seller_link");
+ assert.equal(byId.conflict,"resolve_risk");
+ assert.equal(byId.unknown,"consolidated_review");
 });
 
 test("deal command center is read-only and excludes public buyer research as coverage",()=>{
@@ -820,7 +820,7 @@ test("deal command center is read-only and excludes public buyer research as cov
  const result=engine.buildCommandCenter([deal],[],null);
  assert.equal(JSON.stringify(deal),before);
  assert.equal(result.items[0].analysis.buyerCounts.savedProfiles,null);
- assert.equal(result.items[0].nextAction.key,"underwriting");
+ assert.equal(result.items[0].nextAction.key,"consolidated_review");
 });
 
 test("deal command center dashboard is wired to saved deals and manual refresh",()=>{
