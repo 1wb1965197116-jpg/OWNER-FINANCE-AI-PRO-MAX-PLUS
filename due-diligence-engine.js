@@ -47,7 +47,8 @@
   if(!id)throw new Error("A saved property document ID is required.");
   if(record.documentReferences.some(x=>x.id===id))return record;
   if(record.documentReferences.length>=12)throw new Error("This diligence item already has 12 linked documents.");
-  const review=ev.aiReview||{},reviewAt=String(review.reviewedAt||"").slice(0,40),summary=String(review.summary||"").slice(0,700);\n  record.documentReferences.push({id,dealId:String(dealId||"").slice(0,128),category:String(category||"other").slice(0,60),fileName:String(ev.fileName||"Property document").slice(0,180),storage:"cloud",addedAt:String(ev.addedAt||"").slice(0,40),aiReviewAt:reviewAt,aiSummary:summary});
+  const review=ev.aiReview||{},reviewAt=String(review.reviewedAt||"").slice(0,40),summary=String(review.summary||"").slice(0,700);
+  record.documentReferences.push({id,dealId:String(dealId||"").slice(0,128),category:String(category||"other").slice(0,60),fileName:String(ev.fileName||"Property document").slice(0,180),storage:"cloud",addedAt:String(ev.addedAt||"").slice(0,40),aiReviewAt:reviewAt,aiSummary:summary});
   if(record.status==="open"||record.status==="requested")record.status="received";
   if(!record.sourceName)record.sourceName=String(ev.fileName||"Property document").slice(0,180);
   const note="Attached property document: "+String(ev.fileName||"Property document")+". Receipt only; owner must inspect the original. No authentication or independent verification is implied."+(summary?" AI reading summary (unverified): "+summary:"");
