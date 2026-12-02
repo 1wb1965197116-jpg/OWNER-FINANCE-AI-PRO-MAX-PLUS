@@ -357,7 +357,7 @@ document.getElementById("uploadPropertyDocument")?.addEventListener("click",uplo
 document.getElementById("refreshPropertyDocuments")?.addEventListener("click",()=>refreshPropertyEvidence());
 
 function selectedDiligenceDeal(){return deals.find(d=>d.id===document.getElementById("diligenceDeal").value)}
-function renderDiligenceDealOptions(){const el=document.getElementById("diligenceDeal");if(!el)return;const prev=el.value;el.innerHTML='<option value="">Select a saved deal</option>'+deals.map(d=>'<option value="'+esc(d.id)+'">'+esc(d.address)+' — '+esc(d.strategy)+'</option>').join("");if(deals.some(d=>d.id===prev))el.value=prev;renderDiligence()}
+function renderDiligenceDealOptions(){const el=document.getElementById("diligenceDeal");if(!el)return;const prev=el.value;el.innerHTML='<option value="">Select a saved deal</option>'+deals.map(d=>'<option value="'+esc(d.id)+'">'+esc(d.address)+' — '+esc(d.strategy)+'</option>').join("");if(deals.some(d=>d.id===prev))el.value=prev;renderDiligence();if(el.value)refreshPropertyEvidence()}
 function renderDiligence(){
  const d=selectedDiligenceDeal(),workspace=document.getElementById("diligenceWorkspace"),empty=document.getElementById("diligenceEmpty"),api=window.OwnerFinanceDiligence;
  if(!d){workspace.classList.add("hidden");empty.classList.remove("hidden");return}
@@ -401,7 +401,7 @@ async function refreshPropertyComparables(){
  }catch(e){status.textContent="Comparable research unavailable: "+String(e.message||e).slice(0,300)}
  finally{btn.disabled=false;btn.textContent="Refresh RentCast comparables"}
 }
-document.getElementById("diligenceDeal").addEventListener("change",renderDiligence);
+document.getElementById("diligenceDeal").addEventListener("change",()=>{renderDiligence();refreshPropertyEvidence()});
 document.getElementById("diligenceNotes").addEventListener("input",e=>{const d=selectedDiligenceDeal();if(!d)return;d.diligence=d.diligence||{checks:{},notes:""};d.diligence.notes=e.target.value;persist()});
 document.getElementById("refreshPropertyComps").onclick=refreshPropertyComparables;
 document.getElementById("speakDiligence").onclick=()=>{const d=selectedDiligenceDeal();if(!d)return;const summary=window.OwnerFinanceDiligence.summarize(DILIGENCE_GROUPS,d.diligence?.records||{});speakText("Due diligence status for "+d.address+". "+summary.complete+" of "+summary.applicable+" applicable items owner reviewed. "+summary.missing.length+" items remain open or requested. "+summary.issues.length+" issues recorded. Owner review does not mean independent verification.");};
