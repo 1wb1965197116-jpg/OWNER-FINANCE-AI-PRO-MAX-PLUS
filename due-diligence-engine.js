@@ -23,7 +23,11 @@
   lines.push("","LIMITATIONS",summary.disclaimer,"This report is not an appraisal, title report, inspection, legal opinion, financing approval, or recommendation to purchase.");
   return lines.join("\n");
  }
- const api={STATUSES,LABELS,normalizeRecord,summarize,buildReport};
+ function normalizeMarketResearch(raw={}){
+  const cleanSet=(set)=>set&&typeof set==="object"?{value:Number(set.value)||0,rangeLow:Number(set.rangeLow??set.rentRangeLow??set.priceRangeLow)||0,rangeHigh:Number(set.rangeHigh??set.rentRangeHigh??set.priceRangeHigh)||0,comparables:(Array.isArray(set.comparables)?set.comparables:[]).slice(0,5).map(x=>({formattedAddress:String(x.formattedAddress||"").slice(0,300),price:Number(x.price)||0,rent:Number(x.rent)||0,bedrooms:x.bedrooms??null,bathrooms:x.bathrooms??null,squareFootage:x.squareFootage??null,distance:x.distance??null,correlation:x.correlation??null,status:String(x.status||"").slice(0,80),lastSeenDate:String(x.lastSeenDate||"").slice(0,40)}))}:null;
+  return {source:String(raw.source||"").slice(0,80),retrievedAt:String(raw.retrievedAt||"").slice(0,40),addressAtResearch:String(raw.addressAtResearch||"").slice(0,300),notice:String(raw.notice||"").slice(0,500),rent:cleanSet(raw.rent),value:cleanSet(raw.value)};
+ }
+ const api={STATUSES,LABELS,normalizeRecord,normalizeMarketResearch,summarize,buildReport};
  if(typeof module!=="undefined"&&module.exports)module.exports=api;
  if(root)root.OwnerFinanceDiligence=api;
 })(typeof window!=="undefined"?window:globalThis);
