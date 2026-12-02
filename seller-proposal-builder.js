@@ -3,12 +3,54 @@
  const $=id=>document.getElementById(id);
  const val=id=>{const e=$(id);return e&&String(e.value).trim()!==""?String(e.value).trim():"Not agreed / to be negotiated"};
  const num=id=>{const e=$(id);return e&&e.value.trim()!==""&&Number.isFinite(Number(e.value))?Number(e.value):null};
+ const DEALS_KEY="ofpmplus_workspace_v1",SELLERS_KEY="ofpmplus_seller_crm_v1";
+ const readArray=key=>{try{const v=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(v)?v:[]}catch{return[]}};
+ const safeText=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ function refreshPropertyChoices(){
+  const sel=$("bufferProposalDeal");if(!sel)return;
+  const old=sel.value,ds=readArray(DEALS_KEY);
+  sel.innerHTML='<option value="">Choose a saved property</option>'+ds.map(d=>'<option value="'+safeText(d.id)+'">'+safeText(d.address||"Address not recorded")+' · '+safeText(d.status||"Stage unknown")+'</option>').join("");
+  if(ds.some(d=>String(d.id)===old))sel.value=old;
+ }
+ function fillIfBlank(id,value,filled){
+  const e=$(id);if(!e||value===null||value===undefined||String(value).trim()==="")return;
+  if(String(e.value||"").trim()===""){e.value=String(value);filled.push(id)}
+ }
+ function loadLinkedProperty(){
+  const id=$("bufferProposalDeal")?.value;if(!id){$("bufferProposalStatus").textContent="Choose a saved property first.";return}
+  const ds=readArray(DEALS_KEY),matches=ds.filter(d=>String(d.id)===String(id));
+  if(matches.length!==1){$("bufferProposalStatus").textContent="Property record is missing or duplicated. No fields were changed.";return}
+  const d=matches[0],filled=[];
+  fillIfBlank("bufferProposalAddress",d.address,filled);
+  fillIfBlank("bufferPrice",d.asking,filled);
+  fillIfBlank("bufferArv",d.arv,filled);
+  fillIfBlank("bufferRent",d.rent,filled);
+  fillIfBlank("bufferRepairs",d.repairs,filled);
+  fillIfBlank("bufferExpenses",d.expenses,filled);
+  fillIfBlank("bufferClosing",d.closing,filled);
+  const linkedId=String(d.sellerLeadId||"");
+  if(linkedId){
+   const sellers=readArray(SELLERS_KEY),sm=sellers.filter(s=>String(s.id)===linkedId);
+   if(sm.length===1){
+    const seller=sm[0];
+    fillIfBlank("bufferProposalSeller",seller.name,filled);
+    const contact=[seller.phone,seller.email].filter(Boolean).join(" / ");
+    if(contact&&$("bufferProposalNotes")&&$("bufferProposalNotes").value.trim()==="")fillIfBlank("bufferProposalNotes","Seller CRM contact (not independently verified): "+contact,filled);
+    if(seller.researchOnly&&$("bufferProposalNotes")&&$("bufferProposalNotes").value.trim()==="")fillIfBlank("bufferProposalNotes","Research-only seller lead. Seller identity, ownership and authority are not verified.",filled);
+   }else $("bufferProposalStatus").textContent="Property loaded, but its seller link is missing or duplicated. Seller details were not imported.";
+  }
+  const source=d.ownerVerifiedArv===true&&Number(d.verifiedArv)>0?"ARV marked owner-verified; supporting evidence still needs review":"ARV not confirmed as owner-verified";
+  const notes=$("bufferProposalNotes");
+  if(notes&&notes.value.trim()===""){notes.value="Selected property: "+(d.address||"Address not recorded")+". Saved deal status: "+(d.status||"unknown")+". "+source+". Seller ownership/authority and all figures require independent verification.";filled.push("bufferProposalNotes")}
+  $("bufferProposalStatus").textContent="Loaded "+(d.address||"saved property")+". Filled "+filled.length+" blank fields; existing entries were preserved. Seller identity, ownership and financial figures remain unverified unless separately evidenced.";
+ }
  const usd=v=>v===null?"Not stated":new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0}).format(v);
  function build(){
   const address=val("bufferProposalAddress"), seller=val("bufferProposalSeller"), buyer=val("bufferProposalBuyer");
   const price=num("bufferPrice"), cash=num("bufferCashDown"), deferred=num("bufferDeferredDown"), rate=num("bufferRate"), years=num("bufferYears"), delay=num("bufferDelay"), balloon=num("bufferBalloon"), due=num("bufferDueDiligence"), repairs=num("bufferRepairs"), expenses=num("bufferExpenses"), rent=num("bufferRent");
   const interest=val("bufferInterestTreatment"), deferredDue=val("bufferDeferredDue"), possession=val("bufferPossession"), rights=val("bufferRights"), contingency=val("bufferContingencies"), sellerCredit=val("bufferSellerCredit"), notes=val("bufferProposalNotes");
   const balance=price!==null?Math.max(0,price-(cash||0)):null;
+  const dealId=$("bufferProposalDeal")?.value||"";
   const lines=[
    "NON-BINDING SELLER-FINANCING DISCUSSION TERM SHEET",
    "Prepared: "+new Date().toLocaleDateString(),
@@ -16,6 +58,7 @@
    "",
    "PROPERTY / PARTIES",
    "Property: "+address,
+   "Linked saved property record ID: "+(dealId||"None selected"),
    "Seller: "+seller,
    "Proposed buyer / entity: "+buyer,
    "",
@@ -46,6 +89,7 @@
    "Any assignment, lease-option, master lease, subject-to or simultaneous-closing structure is subject to applicable law, required disclosures/consents, lender restrictions, licensing rules, title approval and final attorney-prepared documents.",
    "",
    "OWNER-ENTERED OPERATING CONTEXT (NOT VERIFIED)",
+   "Estimated ARV entered: "+usd(num("bufferArv"))+" (not a verified appraisal unless separately supported)",
    "Expected monthly rent entered: "+usd(rent),
    "Monthly operating expenses entered: "+usd(expenses),
    "Repairs entered: "+usd(repairs),
@@ -66,6 +110,8 @@
   try{await navigator.clipboard.writeText(text);$("bufferProposalStatus").textContent="Term sheet copied. Review and edit it before sharing."}
   catch{$("bufferProposalOutput").focus();$("bufferProposalOutput").select();$("bufferProposalStatus").textContent="Select the text above and use Copy."}
  }
+ const propertySelect=$("bufferProposalDeal");if(propertySelect){refreshPropertyChoices();propertySelect.addEventListener("focus",refreshPropertyChoices);propertySelect.addEventListener("change",loadLinkedProperty)}
+ const loadProperty=$("loadBufferProposalProperty");if(loadProperty)loadProperty.addEventListener("click",loadLinkedProperty);
  const make=$("makeBufferProposal");if(make)make.addEventListener("click",build);
  const copyBtn=$("copyBufferProposal");if(copyBtn){copyBtn.disabled=true;copyBtn.addEventListener("click",copy)}
 })();
