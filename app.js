@@ -1193,6 +1193,11 @@ function cloudSetStatus(msg,isError=false){const el=document.getElementById("clo
 const autoCloudPending=new Map();
 let autoCloudTimer=null,autoCloudBusy=false,autoCloudPaused=false;
 function autoCloudAvailable(){const panel=document.getElementById("cloudSyncControls");return !!(panel&&!panel.classList.contains("hidden"))}
+const AUTO_SYNC_BASELINE_KEY="__ofpmplus_sync_baseline_v1";
+function readAutoSyncBaseline(){try{return JSON.parse(localStorage.getItem(AUTO_SYNC_BASELINE_KEY)||"{}")}catch{return {}}}
+function writeAutoSyncBaseline(value){try{localStorage.setItem(AUTO_SYNC_BASELINE_KEY,JSON.stringify(value))}catch(e){console.warn("Could not save device sync baseline.",e)}}
+function syncValueHash(value){const s=JSON.stringify(value);let h1=0x811c9dc5,h2=0x9e3779b9;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,0x01000193);h2=Math.imul(h2^c,0x85ebca6b)}return (h1>>>0).toString(16)+":"+(h2>>>0).toString(16)}
+function syncFieldHashes(value){const out={};for(const key of Object.keys(value||{}))out[key]=syncValueHash(value[key]);return out}
 async function flushAutoCloud(){
  if(autoCloudBusy||autoCloudPaused||!autoCloudAvailable()||!autoCloudPending.size)return;
  autoCloudBusy=true;
@@ -1201,13 +1206,29 @@ async function flushAutoCloud(){
    const batch=[...autoCloudPending.entries()].slice(0,20);
    batch.forEach(([key])=>autoCloudPending.delete(key));
    try{
-    const result=await cloudApi("/api/workspace/sync",{method:"POST",body:JSON.stringify({records:batch.map(([key,value])=>({key,value}))})});
-    cloudSetStatus("Automatic encrypted sync saved "+result.saved+" changed record(s).");
-   }catch(error){
-    batch.forEach(([key,value])=>{if(!autoCloudPending.has(key))autoCloudPending.set(key,value)});
-    cloudSetStatus("Automatic sync paused: "+error.message+". Local changes remain on this device.",true);
-    break;
-   }
+    const cloud=await cloudApi("/api/workspace/sync"),remote=new Map((cloud.records||[]).map(r=>[r.key,r]));
+    const baseline=readAutoSyncBaseline(),ready=[],blocked=[];
+    for(const [key,value] of batch){
+     const prior=baseline[key],server=remote.get(key);
+     if(server){
+      if(!prior){if(syncValueHash(value)===syncValueHash(server.value)){baseline[key]={updatedAt:server.updatedAt,hash:syncValueHash(server.value),fields:syncFieldHashes(server.value)};continue}blocked.push(key);continue}
+      if(prior.updatedAt!==server.updatedAt){blocked.push(key);continue}
+      ready.push({key,value,expectedUpdatedAt:server.updatedAt});
+     }else{
+      if(prior&&prior.updatedAt!==null){blocked.push(key);continue}
+      ready.push({key,value,expectedUpdatedAt:null});
+     }
+    }
+    writeAutoSyncBaseline(baseline);
+    if(blocked.length){blocked.forEach(key=>{const pair=batch.find(x=>x[0]===key);if(pair)autoCloudPending.set(key,pair[1])});cloudSetStatus("Cloud changed or needs first-time review for "+blocked.length+" record(s). Automatic overwrite paused; review the differences below.",true)}
+    if(ready.length){
+     const result=await cloudApi("/api/workspace/sync",{method:"POST",body:JSON.stringify({records:ready})});
+     const refreshed=await cloudApi("/api/workspace/sync"),latest=new Map((refreshed.records||[]).map(r=>[r.key,r])),next=readAutoSyncBaseline();
+     for(const item of ready){const saved=latest.get(item.key);if(saved)next[item.key]={updatedAt:saved.updatedAt,hash:syncValueHash(saved.value),fields:syncFieldHashes(saved.value)}}
+     writeAutoSyncBaseline(next);cloudSetStatus("Automatic encrypted sync saved "+result.saved+" changed record(s).");
+    }
+    if(blocked.length)break;
+   }catch(error){batch.forEach(([key,value])=>{if(!autoCloudPending.has(key))autoCloudPending.set(key,value)});cloudSetStatus("Automatic sync paused: "+error.message+". Local changes remain on this device.",true);break}
   }
  }finally{autoCloudBusy=false}
 }
@@ -1261,7 +1282,7 @@ const showSignUp=document.getElementById("showSignUp"),signupPanel=document.getE
 const createSignUp=document.getElementById("createSignUp");if(createSignUp)createSignUp.onclick=async()=>{const status=document.getElementById("signupStatus"),a=document.getElementById("signupPassword"),b=document.getElementById("signupConfirm"),email=document.getElementById("signupEmail").value;if(a.value!==b.value){status.textContent="Passwords do not match.";return}createSignUp.disabled=true;status.textContent="Creating account…";try{const d=await cloudApi("/api/auth/signup",{method:"POST",body:JSON.stringify({email,displayName:document.getElementById("signupName").value,password:a.value})});a.value="";b.value="";document.getElementById("cloudEmail").value=email;status.textContent=d.message}catch(e){status.textContent=e.message}finally{createSignUp.disabled=false}};
 const cloudLogoutButton=document.getElementById("cloudLogout");if(cloudLogoutButton)cloudLogoutButton.onclick=async()=>{try{await cloudApi("/api/auth/logout",{method:"POST",body:"{}"});await cloudRefresh();cloudSetStatus("Signed out. Local records remain on this device.")}catch(e){cloudSetStatus(e.message,true)}};
 const cloudCreateButton=document.getElementById("cloudCreateOwner");if(cloudCreateButton)cloudCreateButton.onclick=async()=>{try{const body={bootstrapToken:document.getElementById("cloudBootstrapToken").value,email:document.getElementById("cloudBootstrapEmail").value,displayName:document.getElementById("cloudDisplayName").value,password:document.getElementById("cloudBootstrapPassword").value};if(body.password.length<12)throw new Error("Use a password with at least 12 characters.");await cloudApi("/api/auth/bootstrap",{method:"POST",body:JSON.stringify(body)});document.getElementById("cloudBootstrapToken").value="";document.getElementById("cloudBootstrapPassword").value="";await cloudRefresh();cloudSetStatus("Owner account created. Remove OWNER_BOOTSTRAP_TOKEN from Render Environment immediately.")}catch(e){cloudSetStatus(e.message,true)}};
-const cloudUploadButton=document.getElementById("cloudUpload");if(cloudUploadButton)cloudUploadButton.onclick=async()=>{const records=cloudLocalRecords();if(!records.length){cloudSetStatus("No local app records found.",true);return}if(!confirm("Upload "+records.length+" local app records to your encrypted cloud workspace? Matching cloud copies will be replaced except buyer profiles, which are merged and conflicting buyers rejected. Your local data will remain unchanged."))return;try{let saved=0;for(let i=0;i<records.length;i+=20){const d=await cloudApi("/api/workspace/sync",{method:"POST",body:JSON.stringify({records:records.slice(i,i+20)})});saved+=d.saved;cloudSetStatus("Uploaded "+saved+" of "+records.length+" records…")}cloudSetStatus("Upload complete: "+saved+" records stored encrypted at rest. Local records were kept.");refreshCloudDealAutomation()}catch(e){cloudSetStatus("Upload stopped: "+e.message,true)}};
+const cloudUploadButton=document.getElementById("cloudUpload");if(cloudUploadButton)cloudUploadButton.onclick=async()=>{const records=cloudLocalRecords();if(!records.length){cloudSetStatus("No local app records found.",true);return}if(!confirm("Compare local records with the latest encrypted cloud versions, then upload only when the cloud has not changed since your last device baseline? Conflicts will be held for review."))return;try{const cloud=await cloudApi("/api/workspace/sync"),remote=new Map((cloud.records||[]).map(r=>[r.key,r])),baseline=readAutoSyncBaseline(),safe=[];let blocked=0;for(const r of records){const server=remote.get(r.key),prior=baseline[r.key];if(server){if(!prior){if(syncValueHash(r.value)===syncValueHash(server.value)){baseline[r.key]={updatedAt:server.updatedAt,hash:syncValueHash(server.value),fields:syncFieldHashes(server.value)};continue}blocked++;continue}if(prior.updatedAt!==server.updatedAt){blocked++;continue}safe.push({...r,expectedUpdatedAt:server.updatedAt})}else{if(prior&&prior.updatedAt!==null){blocked++;continue}safe.push({...r,expectedUpdatedAt:null})}}writeAutoSyncBaseline(baseline);let saved=0;for(let i=0;i<safe.length;i+=20){const d=await cloudApi("/api/workspace/sync",{method:"POST",body:JSON.stringify({records:safe.slice(i,i+20)})});saved+=d.saved}const refreshed=await cloudApi("/api/workspace/sync"),latest=new Map((refreshed.records||[]).map(r=>[r.key,r])),next=readAutoSyncBaseline();for(const r of safe){const v=latest.get(r.key);if(v)next[r.key]={updatedAt:v.updatedAt,hash:syncValueHash(v.value),fields:syncFieldHashes(v.value)}}writeAutoSyncBaseline(next);cloudSetStatus("Uploaded "+saved+" record(s). "+blocked+" record(s) were held for review; local data was retained.");refreshCloudDealAutomation()}catch(e){cloudSetStatus("Upload stopped: "+e.message,true)}};
 const cloudRestoreButton=document.getElementById("cloudRestore");if(cloudRestoreButton)cloudRestoreButton.onclick=async()=>{
  if(!confirm("Safely pull cloud records onto this device? Existing local records will never be overwritten. Only records missing locally will be restored. Continue?"))return;
  try{
