@@ -496,3 +496,25 @@ test("verification queue is owner-workflow only and never mutates property finan
  const deal={asking:"250000",arv:"300000",rent:"2200",diligence:{records:{"0-0":{status:"received"}}}};const q=api.addFromComparison({comparison:{possibleDiscrepancies:[{topic:"Value conflict",sources:[]}]}},[]).queue;deal.propertyVerificationQueue=q;assert.equal(deal.asking,"250000");assert.equal(deal.arv,"300000");assert.equal(deal.rent,"2200");assert.equal(deal.diligence.records["0-0"].status,"received");
  assert.match(server,/verification-queue-engine\.js/);assert.match(app,/addComparisonToVerificationQueue/);assert.match(app,/No property values or diligence checklist statuses were changed/);assert.match(html,/AI Deal Verification Center/);
 });
+
+
+test("public-record source candidates enter the owner verification queue with links and remain unverified",()=>{
+ const api=require("../verification-queue-engine");
+ const research={retrievedAt:"2026-12-02T04:00:00Z",results:[{category:"tax_assessor_parcel",title:"County assessor property search",url:"https://assessor.example.gov/search",domain:"assessor.example.gov",description:"Search assessor records.",authoritySignal:"Government .gov domain candidate — confirm responsible agency and parcel coverage",sourceStatus:"unverified_source_candidate"}]};
+ const first=api.addPublicRecordSources(research,[],"2026-12-02T04:01:00Z",()=>"public1");
+ assert.equal(first.added,1);assert.equal(first.queue[0].status,"open");assert.equal(first.queue[0].kind,"public_record_source_candidate");assert.equal(first.queue[0].evidence[0].sourceUrl,"https://assessor.example.gov/search");assert.match(first.queue[0].evidence[0].authoritySignal,/candidate/);
+ const second=api.addPublicRecordSources(research,first.queue,"2026-12-02T04:02:00Z",()=>"public2");assert.equal(second.added,0);assert.equal(second.queue.length,1);
+});
+
+test("public-record source finder searches official record categories but does not claim to verify records",()=>{
+ const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8"),html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),server=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8");
+ for(const category of ["tax_assessor_parcel","deed_recorder_title","zoning_permits_code","flood_environment","liens_foreclosure"])assert.ok(app.includes(category));
+ assert.match(app,/\/api\/research\/search/);assert.match(app,/unverified_source_candidate/);assert.match(app,/does not retrieve or verify official records/);
+ assert.match(html,/Authoritative Public-Record Source Finder/);assert.match(html,/searchPublicRecords/);assert.match(server,/FIRECRAWL_API_KEY/);
+});
+
+test("public-record source queue does not alter property inputs or diligence status",()=>{
+ const api=require("../verification-queue-engine"),deal={asking:"500000",arv:"700000",rent:"2500",diligence:{records:{"0-0":{status:"received"}}}};
+ const result=api.addPublicRecordSources({results:[{title:"Parcel search",url:"https://county.example.gov/parcel",domain:"county.example.gov",category:"tax_assessor_parcel"}]},[]);
+ deal.propertyVerificationQueue=result.queue;assert.equal(deal.asking,"500000");assert.equal(deal.arv,"700000");assert.equal(deal.rent,"2500");assert.equal(deal.diligence.records["0-0"].status,"received");
+});
