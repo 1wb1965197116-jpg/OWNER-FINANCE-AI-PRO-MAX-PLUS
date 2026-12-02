@@ -101,6 +101,13 @@
    for(const [id,value] of Object.entries(values)){const node=$(id);if(node)node.textContent=fmt(value)}
    const verified=Number(values.cloudPipelineClosed)||0,unlocked=verified>=200;
    const countNode=$("integrationVerifiedClosings"),badge=$("stagedIntegrationsBadge"),status=$("stagedIntegrationsStatus"),active=$("integrationActiveCount"),csv=$("importMotivatedCsv");
+   const cashBadge=$("cashBuyerUnlockBadge"),cashCount=$("cashBuyerVerifiedClosings"),cashStatus=$("cashBuyerUnlockStatus"),cashActive=$("cashBuyerActiveCount"),cashUnlocked=verified>=20;
+   for(const id of ["cashProviderInvestorBase","cashProviderAgreedment","cashProviderIndex","cashProviderCartel"]){const node=$(id);if(node)node.textContent=cashUnlocked?"UNLOCKED · READY TO CONNECT":"LOCKED · OFF"}
+   if(cashCount)cashCount.textContent=fmt(verified);
+   if(cashBadge){cashBadge.textContent=cashUnlocked?"CASH-BUYER LISTS UNLOCKED · "+fmt(verified)+" / 20":"CASH-BUYER LISTS LOCKED · "+fmt(verified)+" / 20";cashBadge.classList.toggle("success",cashUnlocked)}
+   if(cashActive)cashActive.textContent="0";
+   if(cashStatus)cashStatus.textContent=cashUnlocked?"20-deal milestone reached. All four cash-buyer providers are unlocked together and ready for your approval. iSpeedToLead remains enabled. Provider accounts and paid plans still require your authorization.":"Cash-buyer data providers remain OFF. "+fmt(Math.max(0,20-verified))+" more unique owner-confirmed cloud closings are required. Manual progress entries do not count.";
+
    for(const id of ["providerPropstream","providerBatchLeads","providerDealMachine"]){const node=$(id);if(node)node.textContent=unlocked?"UNLOCKED · READY TO CONNECT":"LOCKED · OFF"}
    if(countNode)countNode.textContent=fmt(verified);
    if(badge){badge.textContent=unlocked?"OTHER PROVIDERS UNLOCKED · "+fmt(verified)+" / 200":"OTHER PROVIDERS LOCKED · "+fmt(verified)+" / 200";badge.classList.toggle("success",unlocked)}
@@ -112,6 +119,10 @@
    if(note)note.textContent="Secure cloud snapshot loaded for "+(me.user?.email||"your account")+". "+data.records.length+" encrypted records retrieved. Latest record update: "+savedAt+". This is the last uploaded cloud copy; newer changes on another device are not included until uploaded.";
   }catch(error){
    for(const id of ["cloudPipelineSellerLeads","cloudPipelineDeals","cloudPipelineUnderwritten","cloudPipelineMatches","cloudPipelineBuyers","cloudPipelineOffers","cloudPipelineInvites","cloudPipelineResponses","cloudPipelineDrafts","cloudPipelineClosed","cloudPipelineClosedWeek"]){const node=$(id);if(node)node.textContent="—"}
+   for(const id of ["cashBuyerVerifiedClosings","integrationVerifiedClosings"]){const node=$(id);if(node)node.textContent="—"}
+   for(const id of ["cashProviderInvestorBase","cashProviderAgreedment","cashProviderIndex","cashProviderCartel","providerPropstream","providerBatchLeads","providerDealMachine"]){const node=$(id);if(node)node.textContent="STATUS UNKNOWN · NOT ACTIVATED"}
+   if(cashBadge)cashBadge.textContent="VERIFY CLOUD RECORDS";
+   if(cashStatus)cashStatus.textContent="Cloud milestone status unavailable. No provider activation is authorized.";
    if(note)note.textContent=error.message||"Cloud snapshot could not be loaded.";
   }finally{if(button)button.disabled=false}
  }
