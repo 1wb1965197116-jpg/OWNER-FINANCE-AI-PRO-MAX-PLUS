@@ -395,6 +395,69 @@ async function handleWorkspace(req,res,url){
    return json(res,200,{ok:true,policy,encryptedAtRest:true,message:"Owner delegation policy stored in encrypted cloud workspace. External messaging and offer dispatch remain disabled until their separate server-side gates and providers are implemented."});
   }catch(e){console.error("Delegation policy save failed:",e.message);return json(res,503,{error:"Authorization could not be saved to secure cloud storage."})}
  }
+ if(url==="/api/workspace/backups"){
+  if(req.method==="GET"){
+   try{const backups=await tx(async c=>{await setUser(c,user.id);const q=await c.query("SELECT client_record_id,created_at,safe_metadata FROM workspace_records WHERE user_id=$1 AND record_type='portfolio' AND safe_metadata->>'kind'='workspace_backup' ORDER BY created_at DESC LIMIT 30",[user.id]);return q.rows.map(r=>({backupId:r.client_record_id.replace(/^workspace-backup:/,""),createdAt:r.created_at,count:Number(r.safe_metadata?.recordCount||0),label:String(r.safe_metadata?.label||"Encrypted workspace backup")}))});return json(res,200,{ok:true,backups})}
+   catch(e){console.error("Backup list failed:",e.message);return json(res,503,{error:"Cloud backup list could not be loaded."})}
+  }
+  if(req.method==="POST"&&!url.endsWith("/restore")){
+   if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+   if(!rateLimit(req))return json(res,429,{error:"Backup creation limit reached. Wait and try again."});
+   let body;try{body=await readBody(req,4000)}catch(e){return json(res,400,{error:e.message})}
+   const label=String(body?.label||"Manual backup").trim().slice(0,80)||"Manual backup";
+   try{const backup=await tx(async c=>{
+    await setUser(c,user.id);
+    await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["workspace-backup:"+user.id]);
+    const q=await c.query("SELECT record_type,client_record_id,schema_version,encryption_key_version,nonce,auth_tag,ciphertext,safe_metadata,created_at,updated_at FROM workspace_records WHERE user_id=$1 AND NOT (record_type='portfolio' AND safe_metadata->>'kind'='workspace_backup') ORDER BY created_at ASC",[user.id]);
+    const records=q.rows.map(row=>({...row}));
+    const createdAt=new Date().toISOString(),backupId=crypto.randomUUID();
+    const encrypted=encryptWorkspace({version:1,createdAt,label,records});
+    const metadata={kind:"workspace_backup",recordCount:records.length,label,createdAt};
+    await c.query("INSERT INTO workspace_records(user_id,record_type,client_record_id,schema_version,encryption_key_version,nonce,auth_tag,ciphertext,safe_metadata) VALUES($1,'portfolio',$2,1,1,$3,$4,$5,$6::jsonb)",[user.id,"workspace-backup:"+backupId,encrypted.nonce,encrypted.authTag,encrypted.ciphertext,JSON.stringify(metadata)]);
+    await c.query("INSERT INTO audit_events(user_id,event_type,record_type,record_id) VALUES($1,'backup_exported','portfolio',$2)",[user.id,backupId]);
+    await c.query("DELETE FROM workspace_records WHERE user_id=$1 AND record_type='portfolio' AND safe_metadata->>'kind'='workspace_backup' AND id IN (SELECT id FROM workspace_records WHERE user_id=$1 AND record_type='portfolio' AND safe_metadata->>'kind'='workspace_backup' ORDER BY created_at DESC OFFSET 30)",[user.id]);
+    return {backupId,createdAt,count:records.length,label};
+   });return json(res,200,{ok:true,...backup,encryptedAtRest:true,retainedBackups:30})}
+   catch(e){console.error("Cloud backup creation failed:",e.message);return json(res,503,{error:"Cloud backup could not be created. Existing workspace records were not changed."})}
+  }
+  if(req.method==="POST"&&url.endsWith("/restore")){
+   if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+   if(!rateLimit(req))return json(res,429,{error:"Backup restore limit reached. Wait and try again."});
+   let body;try{body=await readBody(req,4000)}catch(e){return json(res,400,{error:e.message})}
+   const backupId=String(body?.backupId||"");
+   if(!/^[0-9a-f-]{36}$/i.test(backupId))return json(res,400,{error:"Choose a valid backup."});
+   try{const result=await tx(async c=>{
+    await setUser(c,user.id);
+    await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["workspace-backup:"+user.id]);
+    const b=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='portfolio' AND client_record_id=$2 AND safe_metadata->>'kind'='workspace_backup' FOR UPDATE",[user.id,"workspace-backup:"+backupId]);
+    if(!b.rowCount)throw new Error("Backup not found in this account.");
+    const snapshot=decryptWorkspace(b.rows[0]);
+    if(!snapshot||snapshot.version!==1||!Array.isArray(snapshot.records)||snapshot.records.length>5000)throw new Error("Backup file is invalid or exceeds the restore limit.");
+    const current=await c.query("SELECT record_type,client_record_id,schema_version,encryption_key_version,nonce,auth_tag,ciphertext,safe_metadata,created_at,updated_at FROM workspace_records WHERE user_id=$1 AND NOT (record_type='portfolio' AND safe_metadata->>'kind'='workspace_backup') ORDER BY created_at ASC",[user.id]);
+    const safetyId=crypto.randomUUID(),safetyCreatedAt=new Date().toISOString();
+    const safetyEnc=encryptWorkspace({version:1,createdAt:safetyCreatedAt,label:"Automatic pre-restore safety backup",records:current.rows});
+    const safetyMeta={kind:"workspace_backup",recordCount:current.rowCount,label:"Automatic pre-restore safety backup",createdAt:safetyCreatedAt,automatic:true};
+    await c.query("INSERT INTO workspace_records(user_id,record_type,client_record_id,schema_version,encryption_key_version,nonce,auth_tag,ciphertext,safe_metadata) VALUES($1,'portfolio',$2,1,1,$3,$4,$5,$6::jsonb)",[user.id,"workspace-backup:"+safetyId,safetyEnc.nonce,safetyEnc.authTag,safetyEnc.ciphertext,JSON.stringify(safetyMeta)]);
+    const allowed=new Set(["deal","seller_lead","seller_interaction","buyer_offer","contract","diligence","closing_milestone","portfolio","investment_profile","autopilot_plan","user_setting"]);
+    const toBuffer=value=>{if(Buffer.isBuffer(value))return value;if(value&&value.type==="Buffer"&&Array.isArray(value.data))return Buffer.from(value.data);throw new Error("Backup contains an invalid encrypted record.")};
+    let restored=0;
+    for(const row of snapshot.records){
+     if(!row||!allowed.has(row.record_type)||typeof row.client_record_id!=="string"||row.client_record_id.length>240)throw new Error("Backup contains an unsupported record.");
+     if(row.record_type==="portfolio"&&row.safe_metadata?.kind==="workspace_backup")continue;
+     const nonce=toBuffer(row.nonce),authTag=toBuffer(row.auth_tag),ciphertext=toBuffer(row.ciphertext);
+     if(nonce.length!==12||authTag.length!==16||ciphertext.length===0)throw new Error("Backup contains a damaged encrypted record.");
+     const metadata=JSON.stringify(row.safe_metadata&&typeof row.safe_metadata==="object"?row.safe_metadata:{});
+     await c.query("INSERT INTO workspace_records(user_id,record_type,client_record_id,schema_version,encryption_key_version,nonce,auth_tag,ciphertext,safe_metadata,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,COALESCE($10::timestamptz,now()),now()) ON CONFLICT(user_id,record_type,client_record_id) DO UPDATE SET schema_version=EXCLUDED.schema_version,encryption_key_version=EXCLUDED.encryption_key_version,nonce=EXCLUDED.nonce,auth_tag=EXCLUDED.auth_tag,ciphertext=EXCLUDED.ciphertext,safe_metadata=EXCLUDED.safe_metadata,updated_at=now()",[user.id,row.record_type,row.client_record_id,Number(row.schema_version)||1,Number(row.encryption_key_version)||1,nonce,authTag,ciphertext,metadata,row.created_at||null]);
+     restored++;
+    }
+    await c.query("INSERT INTO audit_events(user_id,event_type,record_type,record_id) VALUES($1,'backup_restored','portfolio',$2)",[user.id,backupId]);
+    await c.query("DELETE FROM workspace_records WHERE user_id=$1 AND record_type='portfolio' AND safe_metadata->>'kind'='workspace_backup' AND id IN (SELECT id FROM workspace_records WHERE user_id=$1 AND record_type='portfolio' AND safe_metadata->>'kind'='workspace_backup' ORDER BY created_at DESC OFFSET 30)",[user.id]);
+    return {restored,safetyBackupId:safetyId,safetyBackupCreatedAt:safetyCreatedAt};
+   });return json(res,200,{ok:true,...result,encryptedAtRest:true,message:"Backup records restored. A pre-restore safety backup was created automatically. Records created after the selected backup were retained."})}
+   catch(e){console.error("Cloud backup restore failed:",e.message);return json(res,400,{error:e.message==="Backup not found in this account."?e.message:"Restore stopped. The current workspace was not intentionally cleared; check backup integrity and server logs."})}
+  }
+  return json(res,405,{error:"Method not allowed."});
+ }
  if(req.method==="GET"&&url==="/api/workspace/sync"){
   try{const records=await tx(async c=>{await setUser(c,user.id);const q=await c.query("SELECT client_record_id,nonce,auth_tag,ciphertext,updated_at FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' ORDER BY updated_at ASC",[user.id]);return q.rows.map(row=>({key:row.client_record_id,value:decryptWorkspace(row),updatedAt:row.updated_at}))});return json(res,200,{ok:true,count:records.length,records})}catch(e){console.error("Cloud restore failed:",e.message);return json(res,503,{error:"Cloud records could not be decrypted. Verify the encryption key and key version."})}
  }
