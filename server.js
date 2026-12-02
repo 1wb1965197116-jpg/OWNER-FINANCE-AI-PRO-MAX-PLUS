@@ -499,7 +499,7 @@ async function handleISpeedWebhook(req,res){
    if(dealRows.rowCount){
     const savedDeals=decryptWorkspace(dealRows.rows[0])||[];
     if(Array.isArray(savedDeals)){
-     const ids=new Set(savedDeals.filter(d=>d&&d.status==="Closed"&&d.closeout?.ownerConfirmedAt&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(d.closeout?.closedDate||""))).map(d=>String(d.id||"")).filter(Boolean));
+     const ids=new Set(savedDeals.filter(d=>d&&d.status==="Closed"&&d.closeout?.ownerConfirmedAt&&/^\d{4}-\d{2}-\d{2}$/.test(String(d.closeout?.closedDate||""))).map(d=>String(d.id||"")).filter(Boolean));
      verifiedClosings=ids.size;
     }
    }
