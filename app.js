@@ -1212,7 +1212,8 @@ async function flushAutoCloud(){
     for(const [key,value] of batch){
      const prior=baseline[key],server=remote.get(key);
      if(server){
-      if(!prior){if(syncValueHash(value)===syncValueHash(server.value)){baseline[key]={updatedAt:server.updatedAt,hash:syncValueHash(server.value),fields:syncFieldHashes(server.value),records:syncRecordHashes(server.value),approvedRecords:[]};continue}blocked.push(key);continue}
+      if(syncValueHash(value)===syncValueHash(server.value)){baseline[key]={updatedAt:server.updatedAt,hash:syncValueHash(server.value),fields:syncFieldHashes(server.value),records:syncRecordHashes(server.value),approvedRecords:[]};continue}
+      if(!prior){blocked.push(key);continue}
       if(prior.updatedAt!==server.updatedAt){blocked.push(key);continue}
       let safeToWrite=true;
       if(Array.isArray(value)&&Array.isArray(server.value)){
