@@ -32,6 +32,26 @@
    ["Cash needed at start",money(cashAtStart)],["Seller-financed balance",money(principal)],["Capitalized balance after delay",money(accrued)],["Estimated payment after delay",money(pmt)],["Monthly cash flow after payment",money(cashAfterDebt)],["DSCR after payment",dscr===null?"Unknown":dscr.toFixed(2)+"x"],["Preliminary ARV spread",money(exitSpread)],["70% ARV less repairs ceiling",money(maxPrice70)],["Stress-case monthly cash flow",money(stressMonthly)],["Stress-case ARV",money(stressArv)]
   ].map(([a,b])=>'<div><small>'+a+'</small><b>'+b+'</b></div>').join("")+'</div><p class="muted"><b>Payment timing:</b> '+delayText+'. During the delay, rent may help offset costs only if possession, leasing, insurance and management rights are contractually established. Monthly operating expenses entered here are not waived during the delay.</p><p class="muted"><b>Stress test:</b> rent −10%, operating expenses +15%, repairs +20%, ARV −10%. It is a sensitivity test, not a forecast.</p>'+(balloonBalance!==null?'<p class="notice">Estimated remaining balance at '+balloon+' months: <b>'+money(balloonBalance)+'</b>. Balloon amount excludes fees and other adjustments.</p>':"")+(warning.length?'<div class="notice">'+warning.map(x=>'• '+x).join("<br>")+'</div>':'<p class="notice">No warning was triggered by the entered figures. That does not establish profitability or verify the inputs.</p>')+'<p class="muted">This model assumes fixed-rate monthly compounding and a payment amortized over the entered term after the delay. It does not model taxes, insurance changes, vacancy, repairs timing, late fees, servicing, legal fees, prepayment penalties, title defects, lender consent, transfer restrictions or taxes unless entered in the fields. The 70% ceiling is your requested screening formula, not a valuation or purchase recommendation.</p>';
  }
+ function loadSavedDeals(){
+  const sel=$("bufferDealSelect");if(!sel)return;
+  let deals=[];try{deals=JSON.parse(localStorage.getItem("ofpmplus_workspace_v1")||"[]")}catch{}
+  const prior=sel.value;sel.innerHTML='<option value="">Choose a saved deal</option>'+deals.map(d=>'<option value="'+String(d.id||"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]))+'">'+String(d.address||"Saved property").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]))+'</option>').join("");
+  if(deals.some(d=>String(d.id)===prior))sel.value=prior;
+ }
+ function fillFromSavedDeal(){
+  const id=$("bufferDealSelect")?.value;if(!id){$("bufferResults").textContent="Choose a saved property first.";return}
+  let deals=[];try{deals=JSON.parse(localStorage.getItem("ofpmplus_workspace_v1")||"[]")}catch{}
+  const d=deals.find(x=>String(x.id)===id);if(!d)return;
+  const fields={bufferPrice:d.asking,bufferArv:d.arv,bufferRent:d.rent,bufferRepairs:d.repairs,bufferExpenses:d.expenses,bufferClosing:d.closing};
+  const filled=[],kept=[];
+  for(const [id,val] of Object.entries(fields)){
+   const el=$(id);if(!el||val===null||val===undefined||val===""||!Number.isFinite(Number(val)))continue;
+   if(el.value.trim()===""){el.value=String(val);filled.push(id)}else kept.push(id);
+  }
+  $("bufferResults").textContent="Loaded known saved-property figures for "+(d.address||"this property")+". Filled "+filled.length+" blank fields; left "+kept.length+" fields you had already entered unchanged. Values are still unverified—check their source and date. Add seller-finance terms and verified expense figures before calculating.";
+ }
+ const select=$("bufferDealSelect");if(select){loadSavedDeals();select.addEventListener("focus",loadSavedDeals);select.addEventListener("change",()=>{});document.addEventListener("ofpm:deal-activity-updated",loadSavedDeals);document.addEventListener("ofpm:cloud-deals-updated",loadSavedDeals)}
+ const loadButton=$("loadBufferDeal");if(loadButton)loadButton.addEventListener("click",fillFromSavedDeal);
  const b=$("calculateBuffer");if(b)b.addEventListener("click",calc);
  const reset=$("resetBuffer");if(reset)reset.addEventListener("click",()=>{["bufferPrice","bufferArv","bufferCashDown","bufferDeferredDown","bufferRate","bufferYears","bufferDelay","bufferRent","bufferExpenses","bufferRepairs","bufferClosing","bufferCarry","bufferBalloon"].forEach(id=>{if($(id))$(id).value=""});$("bufferResults").innerHTML="Enter figures and calculate a scenario.";});
 })();
