@@ -494,16 +494,6 @@ async function handleISpeedWebhook(req,res){
    const u=await c.query("SELECT id FROM app_users WHERE account_status='active' ORDER BY created_at ASC LIMIT 1");
    if(!u.rowCount)throw new Error("Owner account not found.");
    await setUser(c,u.rows[0].id);
-   const dealRows=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' AND client_record_id='ofpmplus_workspace_v1' LIMIT 1",[u.rows[0].id]);
-   let verifiedClosings=0;
-   if(dealRows.rowCount){
-    const savedDeals=decryptWorkspace(dealRows.rows[0])||[];
-    if(Array.isArray(savedDeals)){
-     const ids=new Set(savedDeals.filter(d=>d&&d.status==="Closed"&&d.closeout?.ownerConfirmedAt&&/^\d{4}-\d{2}-\d{2}$/.test(String(d.closeout?.closedDate||""))).map(d=>String(d.id||"")).filter(Boolean));
-     verifiedClosings=ids.size;
-    }
-   }
-   if(verifiedClosings<200)throw Object.assign(new Error("Paid lead integrations are locked until 200 unique owner-confirmed closed deals are saved in the encrypted cloud workspace."),{code:"INTEGRATION_LOCKED",verifiedClosings});
    await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["lead-intake:"+u.rows[0].id]);
    const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' AND client_record_id=$2 LIMIT 1",[u.rows[0].id,clientId]);
    let leads=[];
@@ -517,7 +507,7 @@ async function handleISpeedWebhook(req,res){
    return {added:true,total:leads.length};
   });
   return json(res,200,{ok:true,imported:result.added,duplicate:!result.added,totalSellerLeads:result.total,message:result.added?"Lead securely received. Sign in and restore cloud workspace to load it on your device.":"Duplicate lead ignored."});
- }catch(e){if(e.code==="INTEGRATION_LOCKED")return json(res,423,{error:e.message,verifiedClosings:e.verifiedClosings,required:200,integration:"iSpeedToLead"});console.error("iSpeedToLead webhook failed:",String(e.message||"unknown").slice(0,200));return json(res,503,{error:"Lead could not be securely stored. Check database and encryption configuration."})}
+ }catch(e){console.error("iSpeedToLead webhook failed:",String(e.message||"unknown").slice(0,200));return json(res,503,{error:"Lead could not be securely stored. Check database and encryption configuration."})}
 }
 
 
