@@ -602,6 +602,20 @@ const server=http.createServer(async(req,res)=>{
    return json(res,200,{source:"Firecrawl public web search",location,retrievedAt,queryCount:queries.length,sourceResultCount:groups.reduce((n,g)=>n+g.results.length,0),count:results.length,groups:groups.map(g=>({category:g.category,count:g.results.length})),results,notice:"Public search results are unverified research leads, not verified active listings, seller identities, ownership, motivation, authority, financing availability, or buyer demand. Confirm every detail with the responsible source before creating a deal or contacting anyone."});
   }catch(e){return json(res,e.name==="TimeoutError"?504:502,{error:e.name==="TimeoutError"?"Acquisition research timed out. Narrow the location or try again.":e.message||"Acquisition research failed."})}
  }
+if(req.method==="POST"&&url==="/api/research/nj-parcels"){
+  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+  if(!rateLimit(req))return json(res,429,{error:"New Jersey parcel lookup limit reached. Wait 15 minutes and try again."});
+  try{
+   const body=await readBody(req,12000);
+   const query=buildNJParcelQuery({address:body.address,parcelProfile:body.parcelProfile||{}});
+   if(query.error)return json(res,400,{error:query.error});
+   const upstream=await fetch(query.url,{headers:{"Accept":"application/json"},signal:AbortSignal.timeout(25000)});
+   const data=await upstream.json().catch(()=>({}));
+   if(!upstream.ok||data.error)return json(res,502,{error:"The New Jersey statewide parcel service did not return a usable response."});
+   const results=normalizeNJParcelFeatures(data.features||[]);
+   return json(res,200,{ok:true,source:"NJ Office of GIS statewide Parcels and MOD-IV composite",sourceUrl:"https://njgin.nj.gov/njgin/edata/parcels",serviceUrl:"https://services2.arcgis.com/XVOqAjTOJ5P6ngMu/arcgis/rest/services/Parcels_Composite_NJ_WM/FeatureServer/0",retrievedAt:new Date().toISOString(),searchMode:query.searchMode,queryCriteria:{parcelProfile:body.parcelProfile||{},address:String(body.address||"").slice(0,300)},count:results.length,results,verificationStatus:"unverified",disclaimer:"This is a statewide parcel and tax-assessment composite, not a certified assessor record, deed, title search, survey or proof of ownership. Parcel geometry is not a legal boundary. Owner names are not queried. Assessment, tax, deed-index and sale fields are source data only and must be confirmed with the responsible county or municipal custodian. No property or diligence fields were changed."});
+  }catch(e){return json(res,e.name==="TimeoutError"?504:502,{error:e.name==="TimeoutError"?"New Jersey parcel lookup timed out. Try again.":"New Jersey parcel data could not be retrieved from the public service."})}
+ }
 if(req.method==="POST"&&url==="/api/research/search"){
   if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
   if(!rateLimit(req))return json(res,429,{error:"Research limit reached for this session. Wait 15 minutes and try again."});
