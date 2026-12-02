@@ -627,7 +627,7 @@ const server=http.createServer(async(req,res)=>{
    const min=body.minPrice===""||body.minPrice==null?null:Number(body.minPrice),max=body.maxPrice===""||body.maxPrice==null?null:Number(body.maxPrice);
    if((min!==null&&(!Number.isFinite(min)||min<0))||(max!==null&&(!Number.isFinite(max)||max<0))||(min&&max&&min>max))return json(res,400,{error:"Check the acquisition price range."});
    if(!process.env.FIRECRAWL_API_KEY)return json(res,503,{error:"AI acquisition sourcing is not connected. Add FIRECRAWL_API_KEY in Render Environment; existing RentCast live listings and search links remain available."});
-   const queries=buildAcquisitionSweepQueries({location,propertyType:body.propertyType,strategy:body.strategy,minPrice:body.minPrice,maxPrice:body.maxPrice});
+   const country=String(body.country||"United States").trim().slice(0,80),currency=String(body.currency||"USD").trim().slice(0,16);\n   const queries=buildAcquisitionSweepQueries({location,country,currency,propertyType:body.propertyType,strategy:body.strategy,minPrice:body.minPrice,maxPrice:body.maxPrice});
    const groups=await Promise.all(queries.map(async item=>{
     const upstream=await fetch("https://api.firecrawl.dev/v2/search",{method:"POST",headers:{"Authorization":"Bearer "+process.env.FIRECRAWL_API_KEY,"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({query:item.query,limit:5,sources:["web"],scrapeOptions:{formats:["markdown"],onlyMainContent:true}}),signal:AbortSignal.timeout(45000)});
     const data=await upstream.json().catch(()=>({}));if(!upstream.ok)throw new Error(data.error||data.message||"A public research source failed.");
@@ -635,7 +635,7 @@ const server=http.createServer(async(req,res)=>{
     return {category:item.category,query:item.query,results:raw.map(x=>({title:String(x.title||x.metadata?.title||"Untitled page"),url:String(x.url||x.metadata?.sourceURL||""),description:String(x.description||x.metadata?.description||x.snippet||"")}))};
    }));
    const retrievedAt=new Date().toISOString(),results=normalizeAcquisitionResults(groups,retrievedAt);
-   return json(res,200,{source:"Firecrawl public web search",location,retrievedAt,queryCount:queries.length,sourceResultCount:groups.reduce((n,g)=>n+g.results.length,0),count:results.length,groups:groups.map(g=>({category:g.category,count:g.results.length})),results,notice:"Public search results are unverified research leads, not verified active listings, seller identities, ownership, motivation, authority, financing availability, or buyer demand. Confirm every detail with the responsible source before creating a deal or contacting anyone."});
+   return json(res,200,{source:"Firecrawl public web search",location,country,currency,retrievedAt,queryCount:queries.length,sourceResultCount:groups.reduce((n,g)=>n+g.results.length,0),count:results.length,groups:groups.map(g=>({category:g.category,count:g.results.length})),results,notice:"Public search results are unverified research leads, not verified active listings, seller identities, ownership, motivation, authority, financing availability, or buyer demand. Confirm every detail with the responsible source before creating a deal or contacting anyone."});
   }catch(e){return json(res,e.name==="TimeoutError"?504:502,{error:e.name==="TimeoutError"?"Acquisition research timed out. Narrow the location or try again.":e.message||"Acquisition research failed."})}
  }
 if(req.method==="POST"&&url==="/api/research/nj-parcels"){
