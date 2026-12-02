@@ -832,3 +832,20 @@ test("deal command center dashboard is wired to saved deals and manual refresh",
  assert.match(html,/id="dealCommandCenter"/);
  assert.match(html,/AI Deal Command Center/);
 });
+
+const execution=require("../deal-execution-engine");
+test("deal execution workspace creates seven ordered stages without auto-completing",()=>{
+ const w=execution.buildWorkspace({id:"d1"});assert.equal(w.total,7);assert.equal(w.completed,0);assert.ok(w.stages.every(x=>x.status==="not_started"));assert.equal(w.stages[4].externalGate,true);
+});
+test("execution stage updates preserve owner notes and require explicit completion confirmation",()=>{
+ const deal={id:"d1",asking:100000};const updated=execution.updateStage(deal,"seller_authority","in_progress","Called only after permission confirmed","2026-12-02T10:00:00.000Z");assert.equal(updated.asking,100000);assert.equal(updated.executionWorkspace.stages.seller_authority.ownerNotes,"Called only after permission confirmed");assert.throws(()=>execution.updateStage(updated,"seller_authority","completed",""),/explicit owner confirmation/i);const done=execution.completeStage(updated,"seller_authority",true,"Owner reviewed","2026-12-02T11:00:00.000Z");assert.equal(done.executionWorkspace.stages.seller_authority.status,"completed");assert.ok(done.executionWorkspace.stages.seller_authority.ownerReviewedAt);
+});
+test("external-action gates are internal review records and never perform external actions",()=>{
+ const deal={id:"d2"};assert.throws(()=>execution.reviewExternalGate(deal,"offer_preparation",false),/explicit owner confirmation/i);const reviewed=execution.reviewExternalGate(deal,"offer_preparation",true,"2026-12-02T12:00:00.000Z");assert.ok(reviewed.executionWorkspace.stages.offer_preparation.ownerApprovalAt);assert.equal(reviewed.executionWorkspace.stages.offer_preparation.status,"not_started");assert.equal(deal.executionWorkspace,undefined);
+});
+test("execution workspace rejects unknown stages and invalid statuses",()=>{
+ assert.throws(()=>execution.updateStage({},"unknown","in_progress"),/unknown execution stage/i);assert.throws(()=>execution.updateStage({},"seller_authority","sent"),/invalid stage status/i);
+});
+test("execution checklist excludes public buyer research as qualified coverage",()=>{
+ const deal={id:"d3",disposition:{buyerResearchCandidates:[{name:"Unverified candidate"}]}};const w=execution.buildWorkspace(deal);assert.equal(w.stages[3].status,"not_started");assert.match(w.stages[3].description,/Public research candidates are not qualified buyers/);
+});
