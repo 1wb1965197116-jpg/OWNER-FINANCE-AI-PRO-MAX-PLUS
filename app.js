@@ -1262,7 +1262,24 @@ const createSignUp=document.getElementById("createSignUp");if(createSignUp)creat
 const cloudLogoutButton=document.getElementById("cloudLogout");if(cloudLogoutButton)cloudLogoutButton.onclick=async()=>{try{await cloudApi("/api/auth/logout",{method:"POST",body:"{}"});await cloudRefresh();cloudSetStatus("Signed out. Local records remain on this device.")}catch(e){cloudSetStatus(e.message,true)}};
 const cloudCreateButton=document.getElementById("cloudCreateOwner");if(cloudCreateButton)cloudCreateButton.onclick=async()=>{try{const body={bootstrapToken:document.getElementById("cloudBootstrapToken").value,email:document.getElementById("cloudBootstrapEmail").value,displayName:document.getElementById("cloudDisplayName").value,password:document.getElementById("cloudBootstrapPassword").value};if(body.password.length<12)throw new Error("Use a password with at least 12 characters.");await cloudApi("/api/auth/bootstrap",{method:"POST",body:JSON.stringify(body)});document.getElementById("cloudBootstrapToken").value="";document.getElementById("cloudBootstrapPassword").value="";await cloudRefresh();cloudSetStatus("Owner account created. Remove OWNER_BOOTSTRAP_TOKEN from Render Environment immediately.")}catch(e){cloudSetStatus(e.message,true)}};
 const cloudUploadButton=document.getElementById("cloudUpload");if(cloudUploadButton)cloudUploadButton.onclick=async()=>{const records=cloudLocalRecords();if(!records.length){cloudSetStatus("No local app records found.",true);return}if(!confirm("Upload "+records.length+" local app records to your encrypted cloud workspace? Matching cloud copies will be replaced except buyer profiles, which are merged and conflicting buyers rejected. Your local data will remain unchanged."))return;try{let saved=0;for(let i=0;i<records.length;i+=20){const d=await cloudApi("/api/workspace/sync",{method:"POST",body:JSON.stringify({records:records.slice(i,i+20)})});saved+=d.saved;cloudSetStatus("Uploaded "+saved+" of "+records.length+" records…")}cloudSetStatus("Upload complete: "+saved+" records stored encrypted at rest. Local records were kept.");refreshCloudDealAutomation()}catch(e){cloudSetStatus("Upload stopped: "+e.message,true)}};
-const cloudRestoreButton=document.getElementById("cloudRestore");if(cloudRestoreButton)cloudRestoreButton.onclick=async()=>{if(!confirm("Restore cloud records onto this device? Matching local app records will be overwritten. Create an encrypted backup first. Continue?"))return;try{const d=await cloudApi("/api/workspace/sync");if(!d.records.length){cloudSetStatus("No cloud records were found.");return}if(!confirm("The cloud contains "+d.records.length+" records. Replace matching records on this device and reload the app?"))return;autoCloudPaused=true;try{for(const r of d.records){if(!(r.key==="ofpmplus_workspace_v1"||r.key.startsWith("ofpmplus_")))throw new Error("Cloud returned an unexpected record key.");localStorage.setItem(r.key,JSON.stringify(r.value))}}finally{autoCloudPaused=false}cloudSetStatus("Restored "+d.records.length+" records. Reloading…");window.location.reload()}catch(e){cloudSetStatus("Restore stopped: "+e.message,true)}};
+const cloudRestoreButton=document.getElementById("cloudRestore");if(cloudRestoreButton)cloudRestoreButton.onclick=async()=>{
+ if(!confirm("Safely pull cloud records onto this device? Existing local records will never be overwritten. Only records missing locally will be restored. Continue?"))return;
+ try{
+  const d=await cloudApi("/api/workspace/sync");if(!d.records.length){cloudSetStatus("No cloud records were found.");return}
+  let restored=0,conflicts=0,unchanged=0;const missing=[];
+  for(const r of d.records){
+   if(!(r.key==="ofpmplus_workspace_v1"||r.key.startsWith("ofpmplus_")))throw new Error("Cloud returned an unexpected record key.");
+   const local=localStorage.getItem(r.key);
+   if(local===null){missing.push(r);continue}
+   let same=false;try{same=JSON.stringify(JSON.parse(local))===JSON.stringify(r.value)}catch{}
+   if(same)unchanged++;else conflicts++;
+  }
+  if(!missing.length){cloudSetStatus("Safe cloud pull complete: no missing records. "+conflicts+" differing records were left untouched to prevent overwriting local changes.");return}
+  if(!confirm("Found "+missing.length+" cloud records missing locally, "+unchanged+" identical records, and "+conflicts+" differing records. Restore only the "+missing.length+" missing records? Existing records will be left untouched."))return;
+  autoCloudPaused=true;try{for(const r of missing)localStorage.setItem(r.key,JSON.stringify(r.value));restored=missing.length}finally{autoCloudPaused=false}
+  cloudSetStatus("Safe cloud pull restored "+restored+" missing records. "+conflicts+" conflicting records were not overwritten. Reloading…");window.location.reload();
+ }catch(e){cloudSetStatus("Safe cloud pull stopped: "+e.message,true)}
+};
 
 let resetToken="";
 if(location.hash.startsWith("#reset=")){resetToken=location.hash.slice(7);history.replaceState(null,"",location.pathname+location.search);document.getElementById("resetPasswordPanel").classList.remove("hidden");document.querySelector('[data-view="settings"]').click()}
