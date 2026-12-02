@@ -42,7 +42,7 @@
   const ds=Array.isArray(deals)?deals:[],ss=Array.isArray(sellers)?sellers:[];
   const os=Array.isArray(offers)?offers:[],cs=Array.isArray(contracts)?contracts:[];
   const bs=Array.isArray(buyers)?buyers:[],is=Array.isArray(invites)?invites:[];
-  const closed=ds.filter(d=>d&&d.status==="Closed"&&d.closeout?.ownerConfirmedAt&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(d.closeout?.closedDate||"")));
+  const closed=ds.filter(d=>d&&d.status==="Closed"&&d.closeout?.ownerConfirmedAt&&/^\d{4}-\d{2}-\d{2}$/.test(String(d.closeout?.closedDate||"")));
   const uniqueClosed=new Set(closed.map(d=>String(d.id||"")).filter(Boolean));
   return {
    cloudPipelineSellerLeads:ss.length,
