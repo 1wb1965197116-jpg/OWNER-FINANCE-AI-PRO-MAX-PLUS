@@ -27,4 +27,5 @@
  }
  function summarize(queue){const rows=normalizeQueue(queue);return {total:rows.length,open:rows.filter(x=>x.status==="open").length,investigating:rows.filter(x=>x.status==="investigating").length,ownerDecisions:rows.filter(x=>["resolved","accepted_difference","needs_professional"].includes(x.status)).length,disclaimer:"Statuses and decisions are owner-entered workflow records only. They do not independently verify a document, resolve a legal issue, confirm ownership, or change property financial inputs."}}
  root.OwnerFinanceVerificationQueue={STATUSES,LABELS,normalizeQueue,addFromComparison,updateItem,summarize};
+ if(typeof module!=="undefined"&&module.exports)module.exports=root.OwnerFinanceVerificationQueue;
 })(typeof window!=="undefined"?window:globalThis);
