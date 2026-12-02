@@ -1187,7 +1187,44 @@ const savedSig=savedTypedSignature();if(savedSig)document.getElementById("signat
 /* Secure account and encrypted cloud transfer controls. */
 async function cloudApi(url,options={}){const response=await fetch(url,{...options,credentials:"same-origin",headers:{"Content-Type":"application/json",...(options.headers||{})}});let data={};try{data=await response.json()}catch{}if(!response.ok){const error=new Error(data.error||"Cloud request failed.");error.status=response.status;throw error}return data}
 function cloudLocalRecords(){const records=[];for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key==="ofpmplus_workspace_v1"||key.startsWith("ofpmplus_")){try{records.push({key,value:JSON.parse(localStorage.getItem(key))})}catch{throw new Error("Could not read local record "+key)}}}return records}
+
 function cloudSetStatus(msg,isError=false){const el=document.getElementById("cloudSyncStatus");if(el){el.textContent=msg;el.classList.toggle("vault-error",isError)}}
+/* Automatic encrypted cloud upload for changed app records while signed in. */
+const autoCloudPending=new Map();
+let autoCloudTimer=null,autoCloudBusy=false,autoCloudPaused=false;
+function autoCloudAvailable(){const panel=document.getElementById("cloudSyncControls");return !!(panel&&!panel.classList.contains("hidden"))}
+async function flushAutoCloud(){
+ if(autoCloudBusy||autoCloudPaused||!autoCloudAvailable()||!autoCloudPending.size)return;
+ autoCloudBusy=true;
+ try{
+  while(autoCloudPending.size&&autoCloudAvailable()){
+   const batch=[...autoCloudPending.entries()].slice(0,20);
+   batch.forEach(([key])=>autoCloudPending.delete(key));
+   try{
+    const result=await cloudApi("/api/workspace/sync",{method:"POST",body:JSON.stringify({records:batch.map(([key,value])=>({key,value}))})});
+    cloudSetStatus("Automatic encrypted sync saved "+result.saved+" changed record(s).");
+   }catch(error){
+    batch.forEach(([key,value])=>{if(!autoCloudPending.has(key))autoCloudPending.set(key,value)});
+    cloudSetStatus("Automatic sync paused: "+error.message+". Local changes remain on this device.",true);
+    break;
+   }
+  }
+ }finally{autoCloudBusy=false}
+}
+function queueAutoCloud(key,value){
+ if(autoCloudPaused||!(key==="ofpmplus_workspace_v1"||key.startsWith("ofpmplus_")))return;
+ autoCloudPending.set(key,value);
+ clearTimeout(autoCloudTimer);
+ autoCloudTimer=setTimeout(flushAutoCloud,1800);
+}
+const nativeStorageSetItem=Storage.prototype.setItem;
+Storage.prototype.setItem=function(key,value){
+ nativeStorageSetItem.call(this,key,value);
+ if(this===window.localStorage&&typeof key==="string"&&(key==="ofpmplus_workspace_v1"||key.startsWith("ofpmplus_"))){
+  try{queueAutoCloud(key,JSON.parse(value))}catch(error){console.warn("Automatic cloud sync could not parse a changed record.",error)}
+ }
+};
+
 const dbProvisionPanel=document.getElementById("dbProvisionPanel");
 const runDbProvision=document.getElementById("runDbProvision");
 if(runDbProvision)runDbProvision.onclick=async()=>{
