@@ -526,3 +526,21 @@ test("public-record source pages can be retrieved and saved as unverified snapsh
  assert.match(app,/not certified public records/);assert.match(app,/Parcel identity, agency authority, record currency and legal meaning remain unverified/);
  assert.match(server,/url==="\/api\/research\/scrape"/);assert.match(server,/Only public HTTP or HTTPS webpages can be scraped/);
 });
+
+test("parcel profile normalization and source-text comparison never assert verification",()=>{
+ const api=require("../parcel-match-engine");
+ const profile=api.normalizeParcelProfile({county:"Ocean County",state:"NJ",municipality:"Jackson Township",parcelId:"12-345-6",legalDescription:"Lot 6 Block 12"});
+ assert.equal(profile.parcelId,"12-345-6");
+ const possible=api.compareParcelReferences(profile,"Ocean County parcel 12-345-6, Jackson Township",{address:"99 Main Street, Jackson NJ",url:"https://assessor.example.gov",title:"Parcel search"});
+ assert.equal(possible.status,"possible_text_match");assert.ok(possible.matchedIdentifiers.includes("Parcel/APN"));assert.equal(possible.verificationStatus,"unverified");
+ const none=api.compareParcelReferences(profile,"No matching identifiers on this page",{address:"99 Main Street, Jackson NJ"});
+ assert.equal(none.status,"no_identifier_match_found");assert.equal(none.verificationStatus,"unverified");
+ const empty=api.compareParcelReferences({}, "Some page");
+ assert.equal(empty.status,"insufficient_identifiers");
+});
+test("parcel profile UI saves owner-entered jurisdiction identifiers and adds them to public source searches",()=>{
+ const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8"),html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),server=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8");
+ assert.match(html,/id="parcelId"/);assert.match(html,/id="saveParcelProfile"/);assert.match(html,/parcel-match-engine\.js/);
+ assert.match(app,/normalizeParcelProfile/);assert.match(app,/parcel\/APN/);assert.match(app,/data-public-record-match/);
+ assert.match(app,/not proof of parcel identity/);assert.match(server,/parcel-match-engine\.js/);
+});
