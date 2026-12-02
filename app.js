@@ -351,6 +351,8 @@ document.getElementById("speakSearch").onclick=()=>speakText(window.lastAcqSpeec
 async function searchLiveProperties(){
  const btn=document.getElementById("livePropertySearch"),box=document.getElementById("livePropertyResults");
  const location=document.getElementById("acqLocation").value.trim();
+ const country=document.getElementById("acqCountry")?.value||"United States";
+ if(country!=="United States"){box.classList.remove("empty");box.innerHTML="<div class=\"notice\">RentCast live listing search is currently configured for U.S. markets only. For "+esc(country)+", use AI Acquisition Sweep to research public listings and seller-financing opportunities. Results remain unverified until checked with local sources.</div>";return}
  const minPrice=document.getElementById("acqMin").value,maxPrice=document.getElementById("acqMax").value;
  btn.disabled=true;btn.textContent="Searching live listings…";box.classList.remove("empty");box.textContent="Contacting the property data provider securely…";
  try{
