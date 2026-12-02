@@ -519,3 +519,10 @@ test("public-record source queue does not alter property inputs or diligence sta
  deal.propertyVerificationQueue=result.queue;assert.equal(deal.asking,"500000");assert.equal(deal.arv,"700000");assert.equal(deal.rent,"2500");assert.equal(deal.diligence.records["0-0"].status,"received");
 });
 
+
+test("public-record source pages can be retrieved and saved as unverified snapshots without parcel or ownership claims",()=>{
+ const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8"),server=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8");
+ assert.match(app,/data-public-record-fetch/);assert.match(app,/\/api\/research\/scrape/);assert.match(app,/retrievedPages/);assert.match(app,/parcelMatch:"not_checked"/);
+ assert.match(app,/not certified public records/);assert.match(app,/Parcel identity, agency authority, record currency and legal meaning remain unverified/);
+ assert.match(server,/url==="\/api\/research\/scrape"/);assert.match(server,/Only public HTTP or HTTPS webpages can be scraped/);
+});
