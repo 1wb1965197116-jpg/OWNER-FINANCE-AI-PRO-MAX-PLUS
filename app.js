@@ -365,7 +365,22 @@ function renderPropertyVerificationQueue(d){
 }
 
 
+function renderOceanClerkSearchGuide(d){
+ const host=document.getElementById("oceanClerkSearchGuide");if(!host)return;
+ const p=d?.parcelProfile||{},items=[
+  ["DEED","Deed / conveyance history"],
+  ["MORT,MTG","Mortgage and mortgage records"],
+  ["ASSGN,RELMORT,DISCHMTG","Mortgage assignments, releases and discharges"],
+  ["FEDLIEN,MECHLIEN,CONLIEN","Federal, mechanic's and construction lien filings"],
+  ["LISPEN,NOTLIS,NTCELIS","Lis pendens / pending litigation notices"],
+  ["INREM,MTSC,TSC,DISTSC","Municipal tax foreclosure and tax-sale certificate records"],
+  ["DSJUDLIEN,RLFESLEN","Judgment-lien and federal-lien releases"]
+ ];
+ const identity=[p.parcelId,p.municipality,p.county,p.state].filter(Boolean).map(esc).join(" · ");
+ host.innerHTML='<div class="notice"><b>Property search details</b><p>'+esc(d?.address||"No saved property address")+'</p><p>'+(identity||"No saved parcel identifiers")+'</p><small>Use the identifiers exactly as shown on the assessor record or deed. If the portal asks separately for Town, Lot and Block, enter the exact Lot and Block values from your source; do not guess or split an ambiguous parcel string.</small></div><ol><li>Search by Parcel ID first, if available.</li><li>Search again by Town and Lot / Block. The portal fields are labelled Lot then Block.</li><li>Review deed, mortgage, assignment, discharge, lien, lis pendens and tax-sale document types as relevant.</li><li>Open each result, inspect instrument number, recording date, parties, book/page, linked documents and record-status flags.</li><li>Download or print the original record and upload it in this property\'s Document Capture section for AI extraction and cross-document comparison.</li></ol><b>Useful document-type codes</b><ul>'+items.map(x=>'<li><b>'+esc(x[0])+'</b> — '+esc(x[1])+'</li>').join("")+'</ul><small>Search suggestions only, not a complete title search. A missing result does not prove that no lien, mortgage, deed or proceeding exists. The portal describes online records as unofficial; AI extraction is not title certification.</small>';
+}
 function renderPublicRecordResearch(d){
+ renderOceanClerkSearchGuide(d);
  const host=document.getElementById("publicRecordResearchResults"),status=document.getElementById("publicRecordResearchStatus");if(!host)return;
  const profile=d?.parcelProfile||{},fields={parcelCounty:profile.county,parcelState:profile.state,parcelMunicipality:profile.municipality,parcelId:profile.parcelId,parcelLegalDescription:profile.legalDescription,parcelSourceRecordNumber:profile.sourceRecordNumber,parcelOwnerNote:profile.ownerNote};
  Object.entries(fields).forEach(([id,value])=>{const el=document.getElementById(id);if(el&&document.activeElement!==el)el.value=value||""});
