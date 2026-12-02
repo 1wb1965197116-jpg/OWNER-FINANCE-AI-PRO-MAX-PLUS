@@ -89,7 +89,7 @@
     let same=false,comparable=true;
     if(target.kind==="amount"){const a=parseAmount(field.value),b=parseAmount(target.value);comparable=a!==null&&b!==null;same=comparable&&Math.abs(a-b)<0.005}
     else {const a=normalizeText(field.value),b=normalizeText(target.value);comparable=!!a&&!!b;same=comparable&&a===b}
-    const item={propertyField:target.key,documentField:String(field.field||""),documentValue:String(field.value||""),propertyValue:String(target.value),fileName:String(doc.fileName||"Property document"),sourceText:String(field.sourceText||""),confidence:["high","medium","low","unclear"].includes(field.confidence)?field.confidence:"unclear",comparisonBasis:target.kind==="amount"?"Numeric amount only; period, unit and document meaning must be checked manually.":"Normalized text comparison only.",status:!comparable?"not_comparable":same?"same_value":"possible_mismatch"};
+    const item={documentId:String(doc.id||""),propertyField:target.key,documentField:String(field.field||""),documentValue:String(field.value||""),propertyValue:String(target.value),fileName:String(doc.fileName||"Property document"),sourceText:String(field.sourceText||""),confidence:["high","medium","low","unclear"].includes(field.confidence)?field.confidence:"unclear",comparisonBasis:target.kind==="amount"?"Numeric amount only; period, unit and document meaning must be checked manually.":"Normalized text comparison only.",status:!comparable?"not_comparable":same?"same_value":"possible_mismatch"};
     if(!comparable)uncompared.push({...item,reason:"Values could not be compared safely."});else if(same)matches.push(item);else findings.push(item);
    }
   }
