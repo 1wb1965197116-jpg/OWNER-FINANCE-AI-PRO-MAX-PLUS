@@ -568,3 +568,28 @@ test("one-click official portal retrieval batches supported portal pages, record
  assert.match(app,/verificationStatus:"unverified"/);
  assert.match(app,/No official record, ownership, lien, tax status, permit status or legal fact was verified/);
 });
+
+test("New Jersey parcel-data query is constrained to owner-supplied identifiers and excludes owner names",()=>{
+ const api=require("../nj-parcel-data");
+ const q=api.buildNJParcelQuery({address:"123 Main Street, Jackson, NJ",parcelProfile:{state:"NJ",county:"Ocean County",municipality:"Jackson Township",parcelId:"Block 123 Lot 4"}});
+ assert.equal(q.searchMode,"block_lot");
+ assert.match(q.where,/PCLBLOCK = '123'/);assert.match(q.where,/PCLLOT = '4'/);
+ assert.match(q.where,/JACKSON/);assert.match(q.where,/OCEAN/);
+ assert.equal(q.url.includes("OWNER_NAME"),false);
+ const exact=api.buildNJParcelQuery({parcelProfile:{state:"New Jersey",parcelId:"NJ123456789"}});
+ assert.equal(exact.searchMode,"exact_pin");assert.match(exact.where,/PAMS_PIN = 'NJ123456789'/);
+ const bad=api.buildNJParcelQuery({parcelProfile:{state:"NJ",parcelId:"x' OR 1=1 --"}});
+ assert.ok(bad.error);
+ const unsupported=api.buildNJParcelQuery({parcelProfile:{state:"NY",parcelId:"123456"}});
+ assert.ok(unsupported.error);
+});
+test("New Jersey parcel data normalization keeps missing fields unknown and omits owner identity",()=>{
+ const api=require("../nj-parcel-data"),rows=api.normalizeNJParcelFeatures([{attributes:{PAMS_PIN:"123",MUN_NAME:"JACKSON",NET_VALUE:300000,OWNER_NAME:"REDACTED"}}]);
+ assert.equal(rows[0].PAMS_PIN,"123");assert.equal(rows[0].NET_VALUE,300000);
+ assert.equal(rows[0].LAND_VAL,null);assert.equal(Object.hasOwn(rows[0],"OWNER_NAME"),false);
+});
+test("NJ direct parcel lookup is wired to the due-diligence interface with an explicit unverified status",()=>{
+ const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8"),html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8"),server=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8");
+ assert.match(html,/id="lookupNJStateParcelData"/);assert.match(app,/\/api\/research\/nj-parcels/);
+ assert.match(app,/stateParcelLookup/);assert.match(server,/verificationStatus:"unverified"/);
+});
