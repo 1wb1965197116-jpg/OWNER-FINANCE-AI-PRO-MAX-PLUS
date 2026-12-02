@@ -18,13 +18,19 @@
   root.appendChild(panel);status=panel.querySelector("#cloudConflictStatus");items=panel.querySelector("#cloudConflictItems");return true;
  }
  function localValue(key){try{const raw=localStorage.getItem(key);return raw===null?null:JSON.parse(raw)}catch{return null}}
- function readBaseline(){try{return JSON.parse(localStorage.getItem(BASELINE_KEY)||"{}")}catch{return {}}}\n function writeBaseline(v){try{localStorage.setItem(BASELINE_KEY,JSON.stringify(v))}catch{}}\n function hash(v){const s=safe(v);let a=0x811c9dc5,b=0x9e3779b9;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,0x01000193);b=Math.imul(b^c,0x85ebca6b)}return (a>>>0).toString(16)+":"+(b>>>0).toString(16)}\n function fieldHashes(v){const out={};for(const k of Object.keys(v||{}))out[k]=hash(v[k]);return out}\n function getId(x){return x&&x.id!==undefined?String(x.id):null}\n function dealTitle(x){return x?.address||x?.propertyAddress||x?.name||("Record "+getId(x))}
+ function readBaseline(){try{return JSON.parse(localStorage.getItem(BASELINE_KEY)||"{}")}catch{return {}}}
+ function writeBaseline(v){try{localStorage.setItem(BASELINE_KEY,JSON.stringify(v))}catch{}}
+ function hash(v){const s=safe(v);let a=0x811c9dc5,b=0x9e3779b9;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,0x01000193);b=Math.imul(b^c,0x85ebca6b)}return (a>>>0).toString(16)+":"+(b>>>0).toString(16)}
+ function fieldHashes(v){const out={};for(const k of Object.keys(v||{}))out[k]=hash(v[k]);return out}
+ function getId(x){return x&&x.id!==undefined?String(x.id):null}
+ function dealTitle(x){return x?.address||x?.propertyAddress||x?.name||("Record "+getId(x))}
  function buildDifferences(local,cloud,base){
   const fields=[...new Set([...Object.keys(local||{}),...Object.keys(cloud||{})])].filter(k=>k!=="id"&&!equal(local?.[k],cloud?.[k])).slice(0,MAX_FIELDS);
   return fields.map(field=>{const prior=base?.fields?.[field],lh=hash(local?.[field]),ch=hash(cloud?.[field]);return {field,local:local?.[field],cloud:cloud?.[field],concurrent:prior!==undefined&&lh!==prior&&ch!==prior&&lh!==ch,baselineKnown:prior!==undefined}});
  }
  function recordArray(value){return Array.isArray(value)?value:[]}
- function recordLabel(key){return key.replace(/^ofpmplus_/,"").replace(/_v\\d+$/,"").replace(/_/g," ")}\n function makeItems(local,remote,baseline){
+ function recordLabel(key){return key.replace(/^ofpmplus_/,"").replace(/_v\d+$/,"").replace(/_/g," ")}
+ function makeItems(local,remote,baseline){
   const output=[];
   const keys=[...new Set([...Object.keys(local),...Object.keys(remote)])].filter(key=>key.startsWith("ofpmplus_")&&!EXCLUDED_KEYS.has(key));
   for(const key of keys){
@@ -110,7 +116,7 @@
    const result=await api("/api/workspace/sync");
    const remote={};for(const r of result.records||[])if(r.key?.startsWith("ofpmplus_")&&!EXCLUDED_KEYS.has(r.key))remote[r.key]={value:r.value,updatedAt:r.updatedAt};
    const local={};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key?.startsWith("ofpmplus_")&&!EXCLUDED_KEYS.has(key))local[key]=localValue(key);}
-   const baseline=readBaseline();let seeded=false;for(const [key,entry] of Object.entries(remote)){const lv=local[key],rv=entry.value;if(lv===null||lv===undefined)continue;if(equal(lv,rv)){const records=baseline[key]?.records||{};for(const record of recordArray(lv)){const id=getId(record);if(id!==null&&!records[id])records[id]={fields:fieldHashes(record)}}baseline[key]={updatedAt:entry.updatedAt,records};seeded=true}}if(seeded)writeBaseline(baseline);
+   const baseline=readBaseline();let seeded=false;for(const [key,entry] of Object.entries(remote)){const lv=recordArray(local[key]),rv=recordArray(entry.value),localById=new Map(lv.map(x=>[getId(x),x]));const records=baseline[key]?.records||{};for(const record of rv){const id=getId(record),device=localById.get(id);if(id!==null&&device&&equal(device,record)&&!records[id]){records[id]={fields:fieldHashes(record)};seeded=true}}if(seeded||baseline[key])baseline[key]={updatedAt:entry.updatedAt,records}}if(seeded)writeBaseline(baseline);
    const list=makeItems(local,remote,baseline);
    const snapshot=safe(list.map(x=>({key:x.key,id:x.id,kind:x.kind,diffs:x.diffs?.map(d=>[d.field,d.concurrent])})));
    if(force||snapshot!==lastSnapshot){lastSnapshot=snapshot;render(list)}
