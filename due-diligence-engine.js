@@ -3,6 +3,7 @@
  const STATUSES=["open","requested","received","owner_reviewed","issue","not_applicable"];
  const LABELS={open:"Not started",requested:"Requested",received:"Received",owner_reviewed:"Owner reviewed",issue:"Issue found",not_applicable:"Not applicable"};
  function normalizeRecord(raw={}){
+  if(raw===true)raw={status:"owner_reviewed"};
   const status=STATUSES.includes(raw.status)?raw.status:"open";
   return {status,sourceName:String(raw.sourceName||"").slice(0,180),sourceUrl:String(raw.sourceUrl||"").slice(0,1000),checkedAt:String(raw.checkedAt||"").slice(0,40),notes:String(raw.notes||"").slice(0,3000)};
  }
