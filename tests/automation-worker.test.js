@@ -749,3 +749,41 @@ test("consolidated review panel is wired to saved property selection and explici
  assert.match(html,/id="consolidatedDealReview"/);
  assert.match(html,/not an automatic purchase approval/i);
 });
+
+
+test("acquisition opportunity priority incorporates consolidated evidence conflicts, diligence issues and owner review backlog",()=>{
+ const engine=require("../acquisition-opportunity-engine");
+ const base={id:"evidence-base",address:"10 Main Street",autoUnderwriting:{status:"complete"},financingScenarioSnapshots:[{comparison:{scenarios:[{complete:true}]}}],disposition:{buyerCoverage:{savedBuyerProfiles:2,potentialCriteriaMatches:1,completeCriteriaMatches:1,strongCriteriaFits:1,activeWithDocumentedOptInAndCompleteCriteria:0}}};
+ const flagged={...base,propertyRecordComparison:{findings:[{propertyField:"asking"}]},propertyEvidenceComparison:{comparison:{possibleDiscrepancies:[{topic:"Parcel"}]}},diligence:{records:{"0-0":{status:"issue"},"0-1":{status:"received"}}},propertyVerificationQueue:[{status:"open"},{status:"investigating"}],consolidatedDealReview:{generatedAt:"2026-12-02T12:00:00.000Z"}};
+ const clean=engine.analyzeOpportunity({...base,consolidatedDealReview:{generatedAt:"2026-12-02T12:00:00.000Z"}},[],null);
+ const result=engine.analyzeOpportunity(flagged,[],null);
+ assert.equal(result.evidenceReview.propertyConflicts,1);
+ assert.equal(result.evidenceReview.crossConflicts,1);
+ assert.equal(result.evidenceReview.diligenceIssues,1);
+ assert.equal(result.evidenceReview.diligenceOutstanding,1);
+ assert.equal(result.evidenceReview.openReviewItems,2);
+ assert.ok(result.blockers.some(x=>/document conflict/.test(x)));
+ assert.ok(result.blockers.some(x=>/diligence item.*issues/.test(x)));
+ assert.ok(result.warnings.some(x=>/verification queue/.test(x)));
+ assert.ok(result.score<clean.score);
+});
+
+test("acquisition opportunity flags a missing or stale consolidated review without inventing freshness",()=>{
+ const engine=require("../acquisition-opportunity-engine");
+ const missing=engine.analyzeOpportunity({id:"missing-review",propertyEvidenceFiles:[{addedAt:"2026-12-02T12:00:00.000Z"}]},[],null);
+ assert.equal(missing.evidenceReview.status,"not built");
+ assert.ok(missing.warnings.some(x=>/has not been built/.test(x)));
+ const stale=engine.analyzeOpportunity({id:"stale-review",consolidatedDealReview:{generatedAt:"2026-12-01T12:00:00.000Z"},propertyEvidenceFiles:[{addedAt:"2026-12-02T12:00:00.000Z"}]},[],null);
+ assert.equal(stale.evidenceReview.status,"may be outdated");
+ assert.ok(stale.warnings.some(x=>/rebuild it/.test(x)));
+ const unknown=engine.analyzeOpportunity({id:"unknown-review",consolidatedDealReview:{generatedAt:"2026-12-02T12:00:00.000Z"}},[],null);
+ assert.equal(unknown.evidenceReview.status,"cannot determine");
+ assert.ok(unknown.unknown.some(x=>/freshness cannot be determined/.test(x)));
+});
+
+test("acquisition queue displays consolidated evidence status and conflict counts",()=>{
+ const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
+ assert.match(app,/Consolidated evidence/);
+ assert.match(app,/Document conflicts/);
+ assert.match(app,/Open review items/);
+});
