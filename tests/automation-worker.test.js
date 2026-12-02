@@ -653,3 +653,48 @@ test("property document type suggests a relevant diligence item without marking 
  assert.equal(record.status,"open");
  assert.equal(record.notes,"Owner notes remain");
 });
+
+
+test("document-to-property comparison flags only exact semantic mismatches and never changes property inputs",()=>{
+ const api=require("../due-diligence-engine");
+ const deal={address:"123 Main Street, Jackson NJ",asking:"250000",arv:"320000",rent:"2100",parcelProfile:{parcelId:"12-345-6"},diligence:{records:{"0-0":{status:"received",notes:"Owner note"}}}};
+ const docs=[{id:"doc-a",fileName:"tax-bill.pdf",aiReview:{extractedFields:[
+  {field:"Property Address",value:"123 Main Street Jackson NJ",sourceText:"Property: 123 Main Street",confidence:"high"},
+  {field:"Asking Price",value:"$275,000",sourceText:"Contract price $275,000",confidence:"medium"},
+  {field:"Monthly rent",value:"$2,100 per month",sourceText:"Monthly rent $2,100",confidence:"high"},
+  {field:"Parcel ID",value:"12-345-9",sourceText:"Parcel: 12-345-9",confidence:"low"},
+  {field:"Annual tax",value:"$4,800 per year",sourceText:"Annual tax $4,800",confidence:"high"}
+ ]}}];
+ const report=api.compareDocumentsToProperty(deal,docs);
+ assert.equal(report.matches.length,2);
+ assert.equal(report.findings.length,2);
+ assert.equal(report.findings.some(x=>x.propertyField==="asking"&&x.documentValue==="$275,000"),true);
+ assert.equal(report.findings.some(x=>x.propertyField==="parcelId"&&x.documentValue==="12-345-9"),true);
+ assert.equal(report.uncompared.some(x=>x.field==="Annual tax"),true);
+ assert.equal(deal.asking,"250000");assert.equal(deal.arv,"320000");assert.equal(deal.rent,"2100");
+ assert.equal(deal.diligence.records["0-0"].status,"received");assert.equal(deal.diligence.records["0-0"].notes,"Owner note");
+ assert.equal(report.status,"owner_review_required");
+});
+
+test("document-to-property comparison leaves blank or ambiguous fields un-compared and preserves source evidence",()=>{
+ const api=require("../due-diligence-engine");
+ const deal={asking:"",rent:"2200",address:""};
+ const docs=[{id:"doc-b",fileName:"lease.pdf",aiReview:{extractedFields:[
+  {field:"Asking Price",value:"$300,000",sourceText:"Purchase price $300,000",confidence:"unclear"},
+  {field:"Monthly rent",value:"$2,200 annualized",sourceText:"Rent $2,200 annualized",confidence:"medium"},
+  {field:"Loan balance",value:"$190,000",sourceText:"Balance $190,000",confidence:"high"}
+ ]}}];
+ const report=api.compareDocumentsToProperty(deal,docs);
+ assert.equal(report.findings.length,0);assert.equal(report.matches.length,0);
+ assert.equal(report.uncompared.length,3);
+ assert.equal(report.uncompared[0].fileName,"lease.pdf");
+ assert.equal(report.uncompared[0].value,"$300,000");
+ assert.equal(deal.asking,"");assert.equal(deal.rent,"2200");
+});
+
+test("document-to-property comparison UI keeps mismatches in owner review and does not auto-update deal data",()=>{
+ const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8"),html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+ assert.match(app,/compareDocumentsToProperty/);assert.match(app,/propertyRecordComparison/);
+ assert.match(app,/addPropertyMismatchesToQueue/);assert.match(app,/No property values/);
+ assert.match(html,/comparePropertyRecordDetails/);assert.match(html,/addPropertyMismatchesToQueue/);
+});
