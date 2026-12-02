@@ -374,3 +374,23 @@ test("research-only CRM leads cannot be screened or converted before owner verif
  assert.match(app,/Verify source details before screening/);
  assert.match(app,/Enter confirmed address before conversion/);
 });
+
+
+test("reviewed research address matches existing property or seller by normalized full address",()=>{
+ const {findResearchAddressDuplicate,normalizeResearchAddress}=require("../acquisition-sourcing");
+ const property={id:"deal-1",address:"12 Main Street, Jackson, NJ 08527"};
+ assert.equal(normalizeResearchAddress("12 MAIN STreet, Jackson NJ 08527"),"12 main street jackson nj 08527");
+ assert.equal(findResearchAddressDuplicate("12 Main Street, Jackson, NJ 08527",[property],[], "seller-1").record,property);
+ const seller={id:"seller-2",address:"8 Oak Road, Jackson, NJ"};
+ assert.equal(findResearchAddressDuplicate("8 Oak Road Jackson NJ",[],[seller],"seller-1").record,seller);
+ assert.equal(findResearchAddressDuplicate("99 New Road, Jackson NJ",[property],[seller],"seller-1"),null);
+});
+test("property creation from public research requires owner source review, address and duplicate check",()=>{
+ const app=require("node:fs").readFileSync(require("node:path").join(__dirname,"..","app.js"),"utf8");
+ assert.match(app,/I reviewed the original source and checked this property address/);
+ assert.match(app,/findResearchAddressDuplicate\(address,deals,sellerLeads,id\)/);
+ assert.match(app,/Possible duplicate .*record found/);
+ assert.match(app,/RentCast and AI preliminary underwriting queued/);
+ assert.match(app,/if\(s\.researchOnly\)\{alert\("Review the original source/);
+ assert.match(app,/Research-only records must be owner-reviewed before AI seller screening/);
+});
