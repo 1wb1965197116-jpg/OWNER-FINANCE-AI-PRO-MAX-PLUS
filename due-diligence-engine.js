@@ -77,7 +77,7 @@
    {key:"parcelId",labels:["parcel id","parcel number","apn","assessor parcel number","tax parcel id"],value:d.parcelProfile?.parcelId,kind:"identifier"}
   ];
   const normalizeText=v=>String(v??"").toLowerCase().replace(/[^a-z0-9]/g,"");
-  const parseAmount=v=>{const s=String(v??"").trim();if(!s||/[\/]|\b(per|annual|yearly|weekly|daily|per unit)\b/i.test(s))return null;const m=s.match(/-?\s*\$?\s*\d[\d,]*(?:\.\d{1,2})?/);if(!m)return null;const n=Number(m[0].replace(/[$,\s]/g,""));return Number.isFinite(n)?n:null};
+  const parseAmount=v=>{const s=String(v??"").trim();if(!s||/[\/]|\b(annual|yearly|weekly|daily|per unit|per year|per annum)\b/i.test(s))return null;const m=s.match(/-?\s*\$?\s*\d[\d,]*(?:\.\d{1,2})?/);if(!m)return null;const n=Number(m[0].replace(/[$,\s]/g,""));return Number.isFinite(n)?n:null};
   const findings=[],matches=[],uncompared=[];
   for(const doc of docs){
    const review=doc?.aiReview?.review||doc?.aiReview||{};
