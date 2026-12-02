@@ -98,7 +98,27 @@
  function rankOpportunities(deals,sellers=[],riskEngine=null){
   return (Array.isArray(deals)?deals:[]).filter(Boolean).map(deal=>({deal,analysis:analyzeOpportunity(deal,sellers,riskEngine)})).sort((a,b)=>b.analysis.score-a.analysis.score||a.analysis.blockers.length-b.analysis.blockers.length||String(a.deal.address||"").localeCompare(String(b.deal.address||"")));
  }
- const api={analyzeOpportunity,rankOpportunities};
+ function nextAction(analysis){
+  const has=(pattern,items)=>items.some(x=>pattern.test(x));
+  if(analysis.sellerStatus==="link unresolved")return {key:"seller_link",title:"Resolve seller and property link",reason:"The linked seller record is missing, duplicated or inconsistent.",priority:"critical"};
+  if(has(/document conflict|diligence item.*issues|high risk/i,analysis.blockers))return {key:"resolve_risk",title:"Review blocking evidence and risk flags",reason:analysis.blockers.slice(0,3).join(" · "),priority:"critical"};
+  if(analysis.evidenceReview?.status==="not built"||analysis.evidenceReview?.status==="may be outdated")return {key:"consolidated_review",title:analysis.evidenceReview.status==="not built"?"Build Consolidated Deal Review":"Refresh Consolidated Deal Review",reason:"Bring the latest saved documents, diligence and comparison findings into one review.",priority:"high"};
+  if(analysis.underwritingStatus!=="complete")return {key:"underwriting",title:"Complete property underwriting",reason:"Confirm the address and available RentCast/AI screening results; keep unavailable values unknown.",priority:"high"};
+  if(analysis.financingStatus!=="at least one complete scenario")return {key:"financing",title:"Complete a financing comparison",reason:"Record and compare the known cash or creative-financing terms.",priority:"high"};
+  if(analysis.evidenceReview?.openReviewItems>0)return {key:"owner_review",title:"Review outstanding owner verification items",reason:analysis.evidenceReview.openReviewItems+" owner-review item(s) remain open.",priority:"medium"};
+  if(analysis.evidenceReview?.diligenceOutstanding>0)return {key:"diligence",title:"Continue property due diligence",reason:analysis.evidenceReview.diligenceOutstanding+" diligence item(s) remain open, requested or received.",priority:"medium"};
+  if(analysis.buyerCoverageStatus.startsWith("unknown"))return {key:"buyer_coverage",title:"Evaluate saved buyer coverage",reason:"Buyer coverage has not been recorded. Public research candidates are not qualified buyers.",priority:"medium"};
+  if(analysis.unknown.length)return {key:"confirm_unknowns",title:"Resolve or document unknown information",reason:analysis.unknown.slice(0,3).join(" · "),priority:"medium"};
+  if(analysis.warnings.length)return {key:"review_warnings",title:"Review remaining warnings",reason:analysis.warnings.slice(0,3).join(" · "),priority:"medium"};
+  return {key:"owner_decision",title:"Review the deal and choose the next step",reason:"No higher-priority workflow issue was identified by the current checks.",priority:"normal"};
+ }
+ function buildCommandCenter(deals,sellers=[],riskEngine=null){
+  const ranked=rankOpportunities(deals,sellers,riskEngine).map(row=>({...row,nextAction:nextAction(row.analysis)}));
+  const counts={critical:0,high:0,medium:0,normal:0};
+  ranked.forEach(row=>counts[row.nextAction.priority]++);
+  return {generatedAt:new Date().toISOString(),total:ranked.length,counts,items:ranked.slice(0,12),disclaimer:"Internal workflow planning only. These tasks do not verify facts, approve a purchase, establish buyer commitment, or authorize external contact, offers, contracts, signatures or payments. Owner approval remains required."};
+ }
+ const api={analyzeOpportunity,rankOpportunities,nextAction,buildCommandCenter};
  if(typeof module!=="undefined"&&module.exports)module.exports=api;
  if(root)root.OwnerFinanceOpportunities=api;
 })(typeof window!=="undefined"?window:globalThis);
