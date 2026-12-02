@@ -593,3 +593,10 @@ test("NJ direct parcel lookup is wired to the due-diligence interface with an ex
  assert.match(html,/id="lookupNJStateParcelData"/);assert.match(app,/\/api\/research\/nj-parcels/);
  assert.match(app,/stateParcelLookup/);assert.match(server,/verificationStatus:"unverified"/);
 });
+
+test("NJ address search tolerates common township and street suffix abbreviations",()=>{
+ const api=require("../nj-parcel-data");
+ const q=api.buildNJParcelQuery({address:"123 Main Street, Jackson, NJ",parcelProfile:{state:"NJ",county:"Ocean County",municipality:"Jackson Township"}});
+ assert.match(q.where,/ST_ADDRESS/);assert.match(q.where,/%123%/);assert.match(q.where,/%MAIN%/);
+ assert.match(q.where,/%JACKSON%/);assert.doesNotMatch(q.where,/%JACKSON TOWNSHIP%/);
+});
