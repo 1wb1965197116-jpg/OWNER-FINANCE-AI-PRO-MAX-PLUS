@@ -518,3 +518,4 @@ test("public-record source queue does not alter property inputs or diligence sta
  const result=api.addPublicRecordSources({results:[{title:"Parcel search",url:"https://county.example.gov/parcel",domain:"county.example.gov",category:"tax_assessor_parcel"}]},[]);
  deal.propertyVerificationQueue=result.queue;assert.equal(deal.asking,"500000");assert.equal(deal.arv,"700000");assert.equal(deal.rent,"2500");assert.equal(deal.diligence.records["0-0"].status,"received");
 });
+
