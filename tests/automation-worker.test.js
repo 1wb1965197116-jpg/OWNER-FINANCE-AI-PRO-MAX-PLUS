@@ -698,3 +698,54 @@ test("document-to-property comparison UI keeps mismatches in owner review and do
  assert.match(app,/addPropertyMismatchesToQueue/);assert.match(app,/Owner review status/);
  assert.match(html,/comparePropertyRecordDetails/);assert.match(html,/addPropertyMismatchesToQueue/);
 });
+
+
+test("consolidated deal review combines saved evidence without treating research as verified",()=>{
+ const api=require("../due-diligence-engine");
+ const deal={
+  id:"deal-consolidated",address:"10 Main Street",
+  autoUnderwriting:{status:"partial",message:"Rent estimate pending"},
+  propertyEvidenceFiles:[{id:"doc-1",fileName:"deed.pdf",aiReview:{summary:"Extracted deed text"}}],
+  propertyEvidenceComparison:{comparison:{possibleDiscrepancies:[{topic:"Date conflict"}],ownerQuestions:["Confirm recording date"]}},
+  propertyRecordComparison:{findings:[{propertyField:"address"}],uncompared:[{field:"Tax year"}]},
+  publicRecordResearch:{results:[{url:"https://example.gov"}],retrievedPages:[{url:"https://example.gov"}],stateParcelLookup:{features:[{PAMS_PIN:"123"}]}},
+  diligence:{records:{"0-0":{status:"issue",notes:"Confirm title"}} ,marketResearch:{retrievedAt:"2026-12-01",rent:{comparables:[{formattedAddress:"10 Main Street"}]},value:{comparables:[]}}},
+  propertyVerificationQueue:[{status:"open"},{status:"investigating"},{status:"resolved"}]
+ };
+ const groups=[["Title",["Deed"]]];
+ const report=api.buildConsolidatedDealReview(deal,groups);
+ assert.equal(report.status,"owner_review_snapshot");
+ assert.equal(report.counts.documents,1);
+ assert.equal(report.counts.crossDocumentFindings,1);
+ assert.equal(report.counts.propertyFieldFindings,1);
+ assert.equal(report.counts.publicSourceCandidates,1);
+ assert.equal(report.counts.retrievedPages,1);
+ assert.equal(report.counts.parcelCandidates,1);
+ assert.equal(report.counts.queueItems,3);
+ assert.equal(report.rows.find(x=>x.key==="diligence").status,"Issues recorded");
+ assert.ok(report.flags.some(x=>/unverified/.test(x)));
+ assert.match(report.disclaimer,/not a title report/i);
+ assert.equal(deal.autoUnderwriting.status,"partial");
+ assert.equal(deal.diligence.records["0-0"].status,"issue");
+});
+
+test("consolidated deal review reports missing evidence and does not invent completed checks",()=>{
+ const api=require("../due-diligence-engine");
+ const deal={address:"",diligence:{records:{}},propertyEvidenceFiles:[],propertyVerificationQueue:[]};
+ const report=api.buildConsolidatedDealReview(deal,[["Title",["Deed"]]]);
+ assert.equal(report.counts.documents,0);
+ assert.equal(report.counts.diligenceComplete,0);
+ assert.equal(report.counts.diligenceApplicable,1);
+ assert.equal(report.rows.find(x=>x.key==="underwriting").status,"not_started");
+ assert.ok(report.flags.some(x=>/No property documents/.test(x)));
+ assert.equal(report.address,"");
+});
+
+test("consolidated review panel is wired to saved property selection and explicit snapshot action",()=>{
+ const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8"),html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+ assert.match(app,/buildConsolidatedDealReview/);
+ assert.match(app,/renderConsolidatedDealReview\(d\)/);
+ assert.match(html,/id="buildConsolidatedDealReview"/);
+ assert.match(html,/id="consolidatedDealReview"/);
+ assert.match(html,/not an automatic purchase approval/i);
+});
