@@ -41,7 +41,19 @@
   record.notes=record.notes.slice(0,3000);
   return record;
  }
- const api={STATUSES,LABELS,normalizeRecord,normalizeMarketResearch,attachEvidenceReference,summarize,buildReport};
+
+ function attachPropertyEvidenceReference(raw,evidence,dealId,category){
+  const record=normalizeRecord(raw||{}),ev=evidence||{},id=String(ev.id||"").trim();
+  if(!id)throw new Error("A saved property document ID is required.");
+  if(record.documentReferences.some(x=>x.id===id))return record;
+  if(record.documentReferences.length>=12)throw new Error("This diligence item already has 12 linked documents.");
+  record.documentReferences.push({id,dealId:String(dealId||"").slice(0,128),category:String(category||"other").slice(0,60),fileName:String(ev.fileName||"Property document").slice(0,180),storage:"cloud",addedAt:String(ev.addedAt||"").slice(0,40),aiReviewAt:"",aiSummary:""});
+  if(record.status==="open"||record.status==="requested")record.status="received";
+  if(!record.sourceName)record.sourceName=String(ev.fileName||"Property document").slice(0,180);
+  const note="Attached property document: "+String(ev.fileName||"Property document")+". Receipt only; owner must inspect the original. No authentication or independent verification is implied.";
+  record.notes=(record.notes?record.notes+"\\n":"")+note;record.notes=record.notes.slice(0,3000);return record;
+ }
+ const api={STATUSES,LABELS,normalizeRecord,normalizeMarketResearch,attachEvidenceReference,attachPropertyEvidenceReference,summarize,buildReport};
  if(typeof module!=="undefined"&&module.exports)module.exports=api;
  if(root)root.OwnerFinanceDiligence=api;
 })(typeof window!=="undefined"?window:globalThis);
