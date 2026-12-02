@@ -494,5 +494,5 @@ test("verification queue enforces status allowlist and requires a reason for own
 test("verification queue is owner-workflow only and never mutates property finance or diligence data",()=>{
  const api=require("../verification-queue-engine"),server=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8"),app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8"),html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
  const deal={asking:"250000",arv:"300000",rent:"2200",diligence:{records:{"0-0":{status:"received"}}}};const q=api.addFromComparison({comparison:{possibleDiscrepancies:[{topic:"Value conflict",sources:[]}]}},[]).queue;deal.propertyVerificationQueue=q;assert.equal(deal.asking,"250000");assert.equal(deal.arv,"300000");assert.equal(deal.rent,"2200");assert.equal(deal.diligence.records["0-0"].status,"received");
- assert.match(server,/verification-queue-engine\\.js/);assert.match(app,/addComparisonToVerificationQueue/);assert.match(app,/No property values or diligence checklist statuses were changed/);assert.match(html,/AI Deal Verification Center/);
+ assert.match(server,/verification-queue-engine\.js/);assert.match(app,/addComparisonToVerificationQueue/);assert.match(app,/No property values or diligence checklist statuses were changed/);assert.match(html,/AI Deal Verification Center/);
 });
