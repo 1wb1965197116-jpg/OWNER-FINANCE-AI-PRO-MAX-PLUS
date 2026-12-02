@@ -449,6 +449,8 @@ const PROPERTY_EVIDENCE_CATEGORIES={title:"Title / deed / lien",tax:"Property ta
 async function refreshPropertyEvidence(d=selectedDiligenceDeal()){
  const host=document.getElementById("propertyDocumentList"),status=document.getElementById("propertyDocumentStatus");if(!host||!d)return;
  host.innerHTML='<div class="empty">Loading encrypted property documents…</div>';
+ const sh=document.getElementById("signedPropertyDocuments");if(sh){try{const sd=await cloudApi('/api/esign/property-documents?dealId='+encodeURIComponent(d.id));sh.replaceChildren();if(!sd.documents.length)sh.textContent='No completed signed PDFs saved for this property.';for(const doc of sd.documents){const a=document.createElement('a');a.textContent=doc.fileName;a.href='/api/esign/packets/'+encodeURIComponent(doc.packetId)+'/stored';a.setAttribute('download','');const row=document.createElement('div');row.append(a);sh.append(row)}}catch(e){sh.textContent='Could not load signed PDFs: '+e.message}}
+
  try{const result=await cloudApi("/api/workspace/property-evidence?dealId="+encodeURIComponent(d.id));d.propertyEvidenceFiles=Array.isArray(result.evidence)?result.evidence:[];try{const saved=await cloudApi("/api/workspace/property-evidence/report?dealId="+encodeURIComponent(d.id));d.propertyEvidenceComparison=saved.report}catch(e){if(!/404|No cross-document comparison/.test(String(e.message||e)))throw e}renderPropertyEvidenceList(d);renderPropertyDocumentComparison(d);renderPropertyRecordComparison(d);renderConsolidatedDealReview(d);renderPropertyVerificationQueue(d);if(status)status.textContent=d.propertyEvidenceFiles.length+" encrypted cloud document(s) linked to this property."}
  catch(e){host.innerHTML='<div class="empty">Could not load cloud documents: '+esc(e.message||e)+'</div>';if(status)status.textContent="Sign in and activate encrypted cloud storage to upload or retrieve property files."}
 }
@@ -620,7 +622,7 @@ document.getElementById("uploadPropertyDocument")?.addEventListener("click",uplo
 document.getElementById("refreshPropertyDocuments")?.addEventListener("click",()=>refreshPropertyEvidence());
 
 function selectedDiligenceDeal(){return deals.find(d=>d.id===document.getElementById("diligenceDeal").value)}
-function renderDiligenceDealOptions(){const el=document.getElementById("diligenceDeal");if(!el)return;const prev=el.value;el.innerHTML='<option value="">Select a saved deal</option>'+deals.map(d=>'<option value="'+esc(d.id)+'">'+esc(d.address)+' — '+esc(d.strategy)+'</option>').join("");if(deals.some(d=>d.id===prev))el.value=prev;renderDiligence();if(el.value)refreshPropertyEvidence()}
+function renderDiligenceDealOptions(){const es=document.getElementById("esignDeal");if(es){const old=es.value;es.innerHTML='<option value="">No property linked</option>'+deals.map(d=>'<option value="'+esc(d.id)+'">'+esc(d.address)+'</option>').join("");if(deals.some(d=>d.id===old))es.value=old;}const el=document.getElementById("diligenceDeal");if(!el)return;const prev=el.value;el.innerHTML='<option value="">Select a saved deal</option>'+deals.map(d=>'<option value="'+esc(d.id)+'">'+esc(d.address)+' — '+esc(d.strategy)+'</option>').join("");if(deals.some(d=>d.id===prev))el.value=prev;renderDiligence();if(el.value)refreshPropertyEvidence()}
 function renderDiligence(){
  const d=selectedDiligenceDeal(),workspace=document.getElementById("diligenceWorkspace"),empty=document.getElementById("diligenceEmpty"),api=window.OwnerFinanceDiligence;
  if(!d){workspace.classList.add("hidden");empty.classList.remove("hidden");return}
