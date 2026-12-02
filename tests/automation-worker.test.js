@@ -309,3 +309,27 @@ test("deal risk queue ranks high risk before incomplete data",()=>{
 test("deal risk engine clearly distinguishes exit spread from net profit",()=>{
  const r=require("../deal-risk-engine").analyzeDeal({asking:100000,arv:150000,repairs:10000,closing:3000});assert.match(r.disclaimer,/not net profit/i);assert.match(r.disclaimer,/not a buy recommendation/i);
 });
+
+
+test("acquisition opportunity engine prioritizes resolved, underwritten, financed opportunities with explicit buyer coverage",()=>{
+ const engine=require("../acquisition-opportunity-engine"),risk=require("../deal-risk-engine");
+ const seller={id:"s1",address:"10 Main St",price:"200000",aiScreening:{qualificationChecklist:[{status:"verified",verifiedBy:"owner"}]}};
+ const deal={id:"d1",sellerLeadId:"s1",address:"10 Main St",asking:"200000",arv:"280000",repairs:"10000",rent:"2400",expenses:"700",down:"40000",rate:"6",years:"30",closing:"5000",autoUnderwriting:{status:"complete"},financingScenarioSnapshots:[{comparison:{scenarios:[{complete:true}]}}],disposition:{buyerCoverage:{savedBuyerProfiles:3,potentialCriteriaMatches:2,completeCriteriaMatches:1,strongCriteriaFits:1,activeWithDocumentedOptInAndCompleteCriteria:1}}};
+ const result=engine.analyzeOpportunity(deal,[seller],risk);
+ assert.equal(result.sellerStatus,"linked");assert.equal(result.underwritingStatus,"complete");assert.equal(result.financingStatus,"at least one complete scenario");assert.equal(result.buyerCounts.strongCriteriaFits,1);assert.equal(result.buyerCoverageStatus,"criteria-fit coverage recorded");assert.match(result.interpretation,/not a buy recommendation/i);
+});
+test("acquisition opportunity engine does not count unverified research candidates as buyer demand",()=>{
+ const engine=require("../acquisition-opportunity-engine");
+ const result=engine.analyzeOpportunity({id:"d2",address:"1 Oak St",buyerResearch:{candidates:[{status:"unverified"}]}},[],null);
+ assert.equal(result.buyerCoverageStatus,"unknown — no coverage data");assert.equal(result.buyerCounts.savedProfiles,null);assert.ok(result.unknown.some(x=>/Buyer coverage/.test(x)));
+});
+test("acquisition opportunity engine blocks ambiguous seller links and incomplete underwriting or financing",()=>{
+ const engine=require("../acquisition-opportunity-engine");
+ const result=engine.analyzeOpportunity({id:"d3",sellerLeadId:"same",address:"2 Pine St",autoUnderwriting:{status:"queued"}},[{id:"same"},{id:"same"}],null);
+ assert.equal(result.sellerStatus,"link unresolved");assert.ok(result.blockers.some(x=>/ambiguous/.test(x)));assert.ok(result.blockers.some(x=>/underwriting/.test(x)));assert.ok(result.blockers.some(x=>/financing/.test(x)));
+});
+test("acquisition opportunity engine keeps unknown financial facts visible and respects owner-attested checklist state",()=>{
+ const engine=require("../acquisition-opportunity-engine"),risk=require("../deal-risk-engine");
+ const result=engine.analyzeOpportunity({id:"d4",sellerLeadId:"s4",address:"3 Cedar St",autoUnderwriting:{status:"partial"}},[{id:"s4",aiScreening:{qualificationChecklist:[{status:"verified",verifiedBy:"owner"}]}}],risk);
+ assert.ok(result.unknown.some(x=>/Property inputs missing/.test(x)));assert.match(result.interpretation,/Owner approval is required/);assert.equal(result.sellerStatus,"linked");
+});
