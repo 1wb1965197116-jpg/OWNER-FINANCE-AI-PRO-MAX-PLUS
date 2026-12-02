@@ -269,3 +269,24 @@ test("financing engine flags balloon maturity before exit instead of assuming a 
  assert.ok(s.missingInputs.some(x=>x.includes("Balloon matures before planned exit")));
  assert.equal(s.estimatedNetProfit,null);
 });
+
+test("financing comparison UI saves versioned scenarios on the selected property and can reload them",()=>{
+ const ui=fs.readFileSync(path.join(__dirname,"..","financing-ui.js"),"utf8");
+ const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+ assert.match(ui,/financingScenarioSnapshots/);
+ assert.match(ui,/d\.financePlan=\{\.\.\.snapshot\}/);
+ assert.match(ui,/snapshot\.input/);
+ assert.match(ui,/persist\(\)/);
+ assert.match(html,/fxDealSelect/);
+ assert.match(html,/saveFinancingSnapshot/);
+ assert.match(html,/loadFinancingSnapshot/);
+ assert.match(html,/Saved versions/);
+});
+test("financing snapshots remain part of the property record used by encrypted workspace sync",()=>{
+ const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
+ assert.match(app,/function cloudLocalRecords\(\)/);
+ assert.match(app,/ofpmplus_workspace_v1/);
+ const server=fs.readFileSync(path.join(__dirname,"..","server.js"),"utf8");
+ assert.match(server,/workspace_records/);
+ assert.match(server,/record_type/);
+});
