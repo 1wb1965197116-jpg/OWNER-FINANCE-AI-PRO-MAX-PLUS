@@ -4,6 +4,7 @@
  const EXCLUDED_KEYS=new Set(["ofpmplus_delegated_authorization_v1","ofpmplus_buyer_portal_v1"]);
  const POLL_MS=30000, MAX_FIELDS=80;
  let busy=false,lastSnapshot="",panel=null,status=null,items=null;
+ const BASELINE_KEY="__ofpmplus_sync_baseline_v1";
  const safe=(v)=>{try{return JSON.stringify(v)}catch{return String(v)}};
  const equal=(a,b)=>safe(a)===safe(b);
  const esc=(s)=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -17,25 +18,25 @@
   root.appendChild(panel);status=panel.querySelector("#cloudConflictStatus");items=panel.querySelector("#cloudConflictItems");return true;
  }
  function localValue(key){try{const raw=localStorage.getItem(key);return raw===null?null:JSON.parse(raw)}catch{return null}}
- function getId(x){return x&&x.id!==undefined?String(x.id):null}
- function dealTitle(x){return x?.address||x?.propertyAddress||x?.name||("Record "+getId(x))}
- function buildDifferences(local,cloud){
+ function readBaseline(){try{return JSON.parse(localStorage.getItem(BASELINE_KEY)||"{}")}catch{return {}}}\n function writeBaseline(v){try{localStorage.setItem(BASELINE_KEY,JSON.stringify(v))}catch{}}\n function hash(v){const s=safe(v);let a=0x811c9dc5,b=0x9e3779b9;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,0x01000193);b=Math.imul(b^c,0x85ebca6b)}return (a>>>0).toString(16)+":"+(b>>>0).toString(16)}\n function fieldHashes(v){const out={};for(const k of Object.keys(v||{}))out[k]=hash(v[k]);return out}\n function getId(x){return x&&x.id!==undefined?String(x.id):null}\n function dealTitle(x){return x?.address||x?.propertyAddress||x?.name||("Record "+getId(x))}
+ function buildDifferences(local,cloud,base){
   const fields=[...new Set([...Object.keys(local||{}),...Object.keys(cloud||{})])].filter(k=>k!=="id"&&!equal(local?.[k],cloud?.[k])).slice(0,MAX_FIELDS);
-  return fields.map(field=>({field,local:local?.[field],cloud:cloud?.[field]}));
+  return fields.map(field=>{const prior=base?.fields?.[field],lh=hash(local?.[field]),ch=hash(cloud?.[field]);return {field,local:local?.[field],cloud:cloud?.[field],concurrent:prior!==undefined&&lh!==prior&&ch!==prior&&lh!==ch,baselineKnown:prior!==undefined}});
  }
  function recordArray(value){return Array.isArray(value)?value:[]}
- function recordLabel(key){return key.replace(/^ofpmplus_/,"").replace(/_v\\d+$/,"").replace(/_/g," ")}\n function makeItems(local,remote){
+ function recordLabel(key){return key.replace(/^ofpmplus_/,"").replace(/_v\\d+$/,"").replace(/_/g," ")}\n function makeItems(local,remote,baseline){
   const output=[];
   const keys=[...new Set([...Object.keys(local),...Object.keys(remote)])].filter(key=>key.startsWith("ofpmplus_")&&!EXCLUDED_KEYS.has(key));
   for(const key of keys){
-   const l=recordArray(local[key]),r=recordArray(remote[key]);
+   const localValue=local[key],remoteEntry=remote[key],r=recordArray(remoteEntry?.value),l=recordArray(localValue);
    const lm=new Map(l.map(x=>[getId(x),x]).filter(x=>x[0]!==null));
    const rm=new Map(r.map(x=>[getId(x),x]).filter(x=>x[0]!==null));
    for(const [id,cloudRec] of rm){
     const localRec=lm.get(id);
-    if(!localRec){output.push({kind:"missing",key,id,cloud:cloudRec,title:dealTitle(cloudRec)});continue}
-    const diffs=buildDifferences(localRec,cloudRec);
-    if(diffs.length)output.push({kind:"conflict",key,id,local:localRec,cloud:cloudRec,diffs,title:dealTitle(localRec)});
+    if(!localRec){output.push({kind:"missing",key,id,cloud:cloudRec,updatedAt:remoteEntry.updatedAt,title:dealTitle(cloudRec)});continue}
+    const base=baseline[key]?.records?.[id];
+    const diffs=buildDifferences(localRec,cloudRec,base);
+    if(diffs.length)output.push({kind:"conflict",key,id,local:localRec,cloud:cloudRec,diffs,updatedAt:remoteEntry.updatedAt,title:dealTitle(localRec),baselineKnown:!!base});
    }
   }
   return output;
@@ -55,6 +56,7 @@
    if(a.length||b.length){const seen=new Set();updated[historyKey]=[...a,...b].filter(e=>{const k=e?.id||safe(e);if(seen.has(k))return false;seen.add(k);return true}).slice(-300)}
   }
   current[idx]=updated;
+  const baseline=readBaseline();baseline[item.key]=baseline[item.key]||{records:{}};baseline[item.key].records=baseline[item.key].records||{};baseline[item.key].records[item.id]={fields:fieldHashes(item.cloud)};baseline[item.key].updatedAt=item.updatedAt;writeBaseline(baseline);
   localStorage.setItem(item.key,JSON.stringify(current));
   if(status)status.textContent="Choice saved on this device. Waiting for encrypted cloud upload before comparing again…";
   window.setTimeout(()=>poll(true),2500);
@@ -62,7 +64,7 @@
  function restoreMissing(item){
   const current=recordArray(localValue(item.key));
   if(current.some(x=>getId(x)===item.id))return;
-  current.push(item.cloud);localStorage.setItem(item.key,JSON.stringify(current));
+  current.push(item.cloud);const baseline=readBaseline();baseline[item.key]=baseline[item.key]||{records:{}};baseline[item.key].records=baseline[item.key].records||{};baseline[item.key].records[item.id]={fields:fieldHashes(item.cloud)};baseline[item.key].updatedAt=item.updatedAt;writeBaseline(baseline);localStorage.setItem(item.key,JSON.stringify(current));
   if(status)status.textContent="Record restored locally. Waiting for encrypted cloud upload before comparing again…";
   window.setTimeout(()=>poll(true),2500);
  }
@@ -81,7 +83,7 @@
    }else{
     for(const d of item.diffs){
      const row=document.createElement("div");row.style.cssText="padding:9px 0;border-top:1px solid var(--line,#ddd)";
-     const label=document.createElement("b");label.textContent=d.field;row.appendChild(label);
+     const label=document.createElement("b");label.textContent=d.field+(d.concurrent?" — BOTH DEVICES CHANGED":" — DIFFERENCE TO REVIEW");row.appendChild(label);
      const values=document.createElement("div");values.style.cssText="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0";
      const left=document.createElement("div"),right=document.createElement("div");
      left.innerHTML="<small>THIS DEVICE</small>";const lv=document.createElement("div");lv.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px";lv.textContent=short(d.local);left.appendChild(lv);
@@ -106,10 +108,11 @@
   try{
    const me=await api("/api/auth/me");if(!me.authenticated){status.textContent="Sign in to enable automatic cloud change detection.";return}
    const result=await api("/api/workspace/sync");
-   const remote={};for(const r of result.records||[])if(r.key?.startsWith("ofpmplus_")&&!EXCLUDED_KEYS.has(r.key))remote[r.key]=r.value;
+   const remote={};for(const r of result.records||[])if(r.key?.startsWith("ofpmplus_")&&!EXCLUDED_KEYS.has(r.key))remote[r.key]={value:r.value,updatedAt:r.updatedAt};
    const local={};for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key?.startsWith("ofpmplus_")&&!EXCLUDED_KEYS.has(key))local[key]=localValue(key);}
-   const list=makeItems(local,remote);
-   const snapshot=safe(list.map(x=>({key:x.key,id:x.id,kind:x.kind,diffs:x.diffs?.map(d=>d.field)})));
+   const baseline=readBaseline();let seeded=false;for(const [key,entry] of Object.entries(remote)){const lv=local[key],rv=entry.value;if(lv===null||lv===undefined)continue;if(equal(lv,rv)){const records=baseline[key]?.records||{};for(const record of recordArray(lv)){const id=getId(record);if(id!==null&&!records[id])records[id]={fields:fieldHashes(record)}}baseline[key]={updatedAt:entry.updatedAt,records};seeded=true}}if(seeded)writeBaseline(baseline);
+   const list=makeItems(local,remote,baseline);
+   const snapshot=safe(list.map(x=>({key:x.key,id:x.id,kind:x.kind,diffs:x.diffs?.map(d=>[d.field,d.concurrent])})));
    if(force||snapshot!==lastSnapshot){lastSnapshot=snapshot;render(list)}
    else if(status)status.textContent="Cloud checked just now. "+list.length+" item(s) remain in the review queue; no data was overwritten.";
   }catch(e){if(status)status.textContent="Cloud change check paused: "+e.message}
