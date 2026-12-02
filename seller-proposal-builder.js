@@ -69,6 +69,7 @@
    "",
    "PROPOSED ECONOMIC TERMS",
    "Proposed purchase price: "+usd(price),
+   "Owner-defined screening ceiling (70% of entered ARV less entered repairs): "+(num("bufferArv")===null?"Not calculable":usd(num("bufferArv")*.70-(repairs||0)))+" — screening rule only, not an appraisal, valuation or offer recommendation.",
    "Cash paid at closing: "+usd(cash),
    "Deferred / rolled-in down payment: "+usd(deferred),
    "Illustrative seller-financed balance (price less cash at closing): "+usd(balance),
