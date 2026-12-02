@@ -42,7 +42,8 @@
   const ds=Array.isArray(deals)?deals:[],ss=Array.isArray(sellers)?sellers:[];
   const os=Array.isArray(offers)?offers:[],cs=Array.isArray(contracts)?contracts:[];
   const bs=Array.isArray(buyers)?buyers:[],is=Array.isArray(invites)?invites:[];
-  const closed=ds.filter(d=>d.status==="Closed");
+  const closed=ds.filter(d=>d&&d.status==="Closed"&&d.closeout?.ownerConfirmedAt&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(d.closeout?.closedDate||"")));
+  const uniqueClosed=new Set(closed.map(d=>String(d.id||"")).filter(Boolean));
   return {
    cloudPipelineSellerLeads:ss.length,
    cloudPipelineDeals:ds.length,
@@ -53,7 +54,7 @@
    cloudPipelineInvites:is.filter(x=>!x.revokedAt).length,
    cloudPipelineResponses:is.reduce((n,x)=>n+(Array.isArray(x.responses)?x.responses.length:0),0),
    cloudPipelineDrafts:cs.filter(c=>c.kind==="Outgoing draft"&&c.status==="Draft - not approved").length,
-   cloudPipelineClosed:closed.length,
+   cloudPipelineClosed:uniqueClosed.size,
    cloudPipelineClosedWeek:closedThisWeek(closed)
   };
  }
@@ -98,6 +99,13 @@
    if(!Array.isArray(data.records))throw new Error("The cloud returned an unexpected record format.");
    const values=pipelineCounts(data.records);
    for(const [id,value] of Object.entries(values)){const node=$(id);if(node)node.textContent=fmt(value)}
+   const verified=Number(values.cloudPipelineClosed)||0,unlocked=verified>=200;
+   const countNode=$("integrationVerifiedClosings"),badge=$("stagedIntegrationsBadge"),status=$("stagedIntegrationsStatus"),active=$("integrationActiveCount"),csv=$("importMotivatedCsv");
+   if(countNode)countNode.textContent=fmt(verified);
+   if(badge){badge.textContent=unlocked?"ELIGIBLE TO ACTIVATE · "+fmt(verified)+" / 200":"LOCKED · "+fmt(verified)+" / 200";badge.classList.toggle("success",unlocked)}
+   if(active)active.textContent="0";
+   if(csv)csv.disabled=!unlocked;
+   if(status)status.textContent=unlocked?"Milestone reached. Paid integrations remain OFF until you explicitly connect and approve each provider. No subscription or data transfer has been started.":"Paid integrations and iSpeedToLead CSV intake remain OFF. "+fmt(Math.max(0,200-verified))+" more unique owner-confirmed cloud closings are required. Manual target entries do not count.";
    const newest=data.records.reduce((latest,r)=>{const t=Date.parse(r.updatedAt||"");return Number.isFinite(t)?Math.max(latest,t):latest},0);
    const savedAt=newest?new Date(newest).toLocaleString():"No saved record timestamp";
    if(note)note.textContent="Secure cloud snapshot loaded for "+(me.user?.email||"your account")+". "+data.records.length+" encrypted records retrieved. Latest record update: "+savedAt+". This is the last uploaded cloud copy; newer changes on another device are not included until uploaded.";
