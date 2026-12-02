@@ -359,6 +359,26 @@ async function handleWorkspace(req,res,url){
  let user;try{user=await currentSession(req)}catch{return json(res,503,{error:"Account service temporarily unavailable."})}
  if(!user)return json(res,401,{error:"Sign in before using encrypted cloud storage."});
  if(url==="/api/workspace/evidence"||url.startsWith("/api/workspace/evidence/")||url==="/api/workspace/property-evidence"||url.startsWith("/api/workspace/property-evidence/"))return handleWorkspaceEvidence(req,res,user);
+ if(url==="/api/workspace/delegation"){
+  if(req.method==="GET"){
+   try{const policy=await tx(async c=>{await setUser(c,user.id);const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' AND client_record_id=$2 LIMIT 1",[user.id,"ofpmplus_delegated_authorization_v1"]);return q.rowCount?decryptWorkspace(q.rows[0]):null});return json(res,200,{ok:true,policy,configured:Boolean(policy),encryptedAtRest:true})}catch(e){return json(res,503,{error:"Delegation policy could not be loaded from secure cloud storage."})}
+  }
+  if(req.method!=="POST")return json(res,405,{error:"Method not allowed."});
+  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+  if(!rateLimit(req))return json(res,429,{error:"Authorization update limit reached. Wait and try again."});
+  let body;try{body=await readBody(req,8000)}catch(e){return json(res,400,{error:e.message})}
+  const boolKeys=["enabled","continuous","allowResearch","allowFollowup","allowPartyContact","allowOfferDispatch","repairsDeduct","verifiedArvOnly"];
+  if(!body||typeof body!=="object"||Array.isArray(body)||boolKeys.some(k=>typeof body[k]!=="boolean"))return json(res,400,{error:"The authorization profile is incomplete. Review every permission and save again."});
+  const arvPct=Number(body.arvPct);
+  if(!Number.isFinite(arvPct)||arvPct<1||arvPct>100||!Number.isInteger(arvPct))return json(res,400,{error:"The ARV percentage must be a whole number from 1 to 100."});
+  if(body.allowOfferDispatch&&(!body.enabled||!body.verifiedArvOnly||!body.repairsDeduct||arvPct!==70))return json(res,400,{error:"Offer authority requires an enabled profile, owner-verified ARV, repair deductions, and the agreed 70% ceiling."});
+  if(body.allowPartyContact&&!body.enabled)return json(res,400,{error:"Party-contact permission requires the delegation profile to be enabled."});
+  const policy={version:1,enabled:body.enabled,continuous:body.continuous,allowResearch:body.allowResearch,allowFollowup:body.allowFollowup,allowPartyContact:body.allowPartyContact,allowOfferDispatch:body.allowOfferDispatch,arvPct,repairsDeduct:body.repairsDeduct,verifiedArvOnly:body.verifiedArvOnly,offerFormula:"70% of owner-verified ARV minus documented repairs",signedByOwner:user.id,authorizedAt:new Date().toISOString(),updatedAt:new Date().toISOString(),status:"stored_not_dispatch_enabled",limits:{noAutomaticSignature:true,noMoneyMovement:true,noContractExecution:true,externalDispatchRequiresSeparateServerGate:true}};
+  try{
+   await tx(async c=>{await setUser(c,user.id);await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["delegation:"+user.id]);const enc=encryptWorkspace(policy);const q=await c.query("INSERT INTO workspace_records(user_id,record_type,client_record_id,schema_version,encryption_key_version,nonce,auth_tag,ciphertext,safe_metadata) VALUES($1,'user_setting',$2,1,1,$3,$4,$5,'{}'::jsonb) ON CONFLICT(user_id,record_type,client_record_id) DO UPDATE SET schema_version=1,encryption_key_version=1,nonce=EXCLUDED.nonce,auth_tag=EXCLUDED.auth_tag,ciphertext=EXCLUDED.ciphertext,updated_at=now() RETURNING (xmax=0) AS inserted",[user.id,"ofpmplus_delegated_authorization_v1",enc.nonce,enc.authTag,enc.ciphertext]);await c.query("INSERT INTO audit_events(user_id,event_type,record_type,record_id) VALUES($1,$2,'user_setting',$3)",[user.id,q.rows[0].inserted?"record_created":"record_updated","delegated_authorization_v1"])});
+   return json(res,200,{ok:true,policy,encryptedAtRest:true,message:"Owner delegation policy stored in encrypted cloud workspace. External messaging and offer dispatch remain disabled until their separate server-side gates and providers are implemented."});
+  }catch(e){console.error("Delegation policy save failed:",e.message);return json(res,503,{error:"Authorization could not be saved to secure cloud storage."})}
+ }
  if(req.method==="GET"&&url==="/api/workspace/sync"){
   try{const records=await tx(async c=>{await setUser(c,user.id);const q=await c.query("SELECT client_record_id,nonce,auth_tag,ciphertext,updated_at FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' ORDER BY updated_at ASC",[user.id]);return q.rows.map(row=>({key:row.client_record_id,value:decryptWorkspace(row),updatedAt:row.updated_at}))});return json(res,200,{ok:true,count:records.length,records})}catch(e){console.error("Cloud restore failed:",e.message);return json(res,503,{error:"Cloud records could not be decrypted. Verify the encryption key and key version."})}
  }
