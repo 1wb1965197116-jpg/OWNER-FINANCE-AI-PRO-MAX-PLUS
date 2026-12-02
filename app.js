@@ -1221,7 +1221,7 @@ async function flushAutoCloud(){
        const localById=new Map(value.filter(x=>x&&x.id!==undefined).map(x=>[String(x.id),x]));
        const approved=new Set(prior.approvedRecords||[]);
        for(const [id,cloudRecord] of cloudById){if(!localById.has(id)){safeToWrite=false;break}}
-       for(const [id,localRecord] of localById){const cloudRecord=cloudById.get(id);if(cloudRecord&&syncValueHash(localRecord)!==syncValueHash(cloudRecord)&&!approved.has(id)){safeToWrite=false;break}}
+       for(const [id,localRecord] of localById){const cloudRecord=cloudById.get(id);if(cloudRecord&&syncValueHash(localRecord)!==syncValueHash(cloudRecord)){if(approved.has(id))continue;const approvedFields=prior.approvedFields?.[id]||{};for(const field of new Set([...Object.keys(localRecord||{}),...Object.keys(cloudRecord||{})]))if(syncValueHash(localRecord?.[field])!==syncValueHash(cloudRecord?.[field])&&approvedFields[field]!==syncValueHash(localRecord?.[field])){safeToWrite=false;break}if(!safeToWrite)break}}
       }else if(syncValueHash(value)!==syncValueHash(server.value)&&!(prior.approvedRecords||[]).includes("__record__"))safeToWrite=false;
       if(!safeToWrite){blocked.push(key);continue}
       ready.push({key,value,expectedUpdatedAt:server.updatedAt});
