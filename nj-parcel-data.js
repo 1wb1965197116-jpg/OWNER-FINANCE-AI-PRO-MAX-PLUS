@@ -7,7 +7,7 @@ function buildNJParcelQuery(input={}){
  const state=clean(p.state||input.state,80).toUpperCase().replace(/[^A-Z]/g,"");
  if(state!=="NJ"&&state!=="NEWJERSEY")return{error:"The New Jersey parcel service only supports properties in New Jersey."};
  const county=clean(p.county,100).toUpperCase().replace(/\s+COUNTY\s*$/,"").trim();
- const town=clean(p.municipality,100).toUpperCase();
+ const town=clean(p.municipality,100).toUpperCase().replace(/\\b(TOWNSHIP|TWP|BOROUGH|BORO|CITY|TOWN)\\b/g,"").trim();
  const parcel=clean(p.parcelId,120);
  const address=clean(input.address,300);
  const clauses=[];
@@ -22,7 +22,7 @@ function buildNJParcelQuery(input={}){
  }else if(address){
   const street=address.split(",")[0].trim();
   if(street.length<5)return{error:"Enter a complete street address or parcel identifier."};
-  clauses.push("ST_ADDRESS LIKE "+sqlText("%"+street.toUpperCase()+"%"));
+  const addressTokens=street.toUpperCase().replace(/[^A-Z0-9 ]/g," ").split(/\\s+/).filter(Boolean).slice(0,2);\n  if(!addressTokens.length)return{error:"Enter a complete street address or parcel identifier."};\n  addressTokens.forEach(token=>clauses.push("UPPER(ST_ADDRESS) LIKE "+sqlText("%"+token+"%")));
   if(town)clauses.push("UPPER(MUN_NAME) LIKE "+sqlText("%"+town.replace(/[^A-Z0-9 ]/g,"")+"%"));
   if(county)clauses.push("UPPER(COUNTY) LIKE "+sqlText("%"+county.replace(/[^A-Z0-9 ]/g,"")+"%"));
  }else return{error:"Enter a parcel PIN, Block and Lot, or property street address."};
