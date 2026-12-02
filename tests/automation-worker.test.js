@@ -261,3 +261,11 @@ test("financing engine source labels and missing-value guard remain explicit",()
  assert.match(html,/fxSubBalance/);
  assert.match(html,/financing-engine.js\?v=1/);
 });
+
+test("financing engine flags balloon maturity before exit instead of assuming a refinance",()=>{
+ const r=buildFinancingComparison({base:{purchasePrice:200000,repairs:0,closingCosts:0,monthlyRent:2500,monthlyOperatingCosts:800,resalePrice:260000,sellingCostPercent:6,holdingMonths:36},scenarios:[{id:"seller",label:"Seller finance",type:"seller_finance",downPayment:20000,interestRate:6,termYears:30,upfrontFees:0,balloonMonths:24}]});
+ const s=r.scenarios[0];
+ assert.equal(s.estimatedPayoffAtExit,null);
+ assert.ok(s.missingInputs.some(x=>x.includes("Balloon matures before planned exit")));
+ assert.equal(s.estimatedNetProfit,null);
+});
