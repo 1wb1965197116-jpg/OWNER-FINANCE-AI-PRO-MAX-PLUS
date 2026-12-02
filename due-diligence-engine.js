@@ -95,7 +95,8 @@
   }
   return {generatedAt:new Date().toISOString(),status:"owner_review_required",findings,matches,uncompared,disclaimer:"This is a deterministic comparison of unverified AI-extracted text against owner-entered property fields. It is not document authentication, parcel verification, proof of a discrepancy, or a determination of which value is correct. Amount comparisons do not establish matching periods, units or legal meaning. No property values, source documents or diligence statuses were changed."};
  }
-\n const api={STATUSES,LABELS,normalizeRecord,normalizeMarketResearch,normalizePropertyDocumentReview,compareDocumentsToProperty,suggestDiligenceItem,attachEvidenceReference,attachPropertyEvidenceReference,summarize,buildReport};
+
+ const api={STATUSES,LABELS,normalizeRecord,normalizeMarketResearch,normalizePropertyDocumentReview,compareDocumentsToProperty,suggestDiligenceItem,attachEvidenceReference,attachPropertyEvidenceReference,summarize,buildReport};
  if(typeof module!=="undefined"&&module.exports)module.exports=api;
  if(root)root.OwnerFinanceDiligence=api;
 })(typeof window!=="undefined"?window:globalThis);
