@@ -180,6 +180,12 @@
 <div id="diligenceWorkspace" class="hidden">
 <div class="diligence-progress"><div><b id="diligenceProgressText">0 of 24 completed</b><span id="diligenceProgressPercent">0%</span></div><div class="score-track"><i id="diligenceProgressBar" style="width:0%"></i></div></div>
 <div id="diligenceChecklist"></div>
+<div class="panel subpanel" id="propertyCompsPanel">
+ <div class="panelhead"><div><h4>Comparable sales & rental evidence</h4><p>Retrieve nearby comparable records from RentCast for this saved property. These are automated estimates and provider-supplied comparables, not independently verified sales, leases or an appraisal.</p></div></div>
+ <div class="actions"><button class="secondary" type="button" id="refreshPropertyComps">Refresh RentCast comparables</button></div>
+ <p id="propertyCompsStatus" class="muted">No comparable research saved for this property yet.</p>
+ <div id="propertyCompsResults"></div>
+</div>
 <label class="diligence-notes-label">Property-specific notes, source names, dates and follow-up questions<textarea id="diligenceNotes" rows="5" placeholder="Record who supplied the document, when it was checked, what remains outstanding, and any professional follow-up."></textarea></label><div id="diligenceReport" class="notice hidden"><b>Due-diligence report</b><textarea id="diligenceReportText" rows="12" readonly></textarea><div class="actions"><button class="secondary" id="copyDiligenceReport">Copy report</button></div></div>
 <div class="actions"><button class="secondary" id="speakDiligence">Read diligence status aloud</button><button class="secondary" id="exportDiligence">Build diligence report</button><button class="secondary" id="resetDiligence">Reset checklist for this property</button></div>
 </div>
