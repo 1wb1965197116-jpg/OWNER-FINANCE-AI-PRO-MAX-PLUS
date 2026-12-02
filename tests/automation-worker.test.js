@@ -3,7 +3,7 @@ const test=require("node:test");
 const assert=require("node:assert/strict");
 const fs=require("node:fs");
 const path=require("node:path");
-const {parseQualificationChecklist,isScreeningEligible,isUnderwritingEligible,isEvidenceReviewEligible,isDispositionEligible,calculateMetrics,buildSellerScreeningPrompt}=require("../automation-worker");
+const {buildSellerDealLinkage,parseQualificationChecklist,isScreeningEligible,isUnderwritingEligible,isEvidenceReviewEligible,isDispositionEligible,calculateMetrics,buildSellerScreeningPrompt}=require("../automation-worker");
 
 test("persistent seller worker retries new leads and stale interrupted jobs only",()=>{
  const now=Date.now();
@@ -197,4 +197,29 @@ test("deal package reports buyer coverage counts without treating opt-in as proo
  assert.match(worker,/strongCriteriaFits:matches\.filter/);
  assert.match(worker,/activeWithDocumentedOptInAndCompleteCriteria:eligible/);
  assert.match(worker,/This is not proof of funds or buyer commitment/);
+});
+
+test("seller-to-property linkage keeps seller reports separate and flags conflicts and unverified evidence",()=>{
+ const seller={id:"seller-1",name:"Seller",address:"10 Main St",price:"250000",finance:"Open to owner financing",permission:"Not recorded",aiScreening:{status:"completed",priority:"high",completedAt:"2026-01-01",qualificationChecklist:[{status:"verified",verifiedBy:"owner",evidence:[{id:"doc-1",aiReview:{}}]},{status:"needs_review",evidence:[{id:"doc-2"}]}]}};
+ const deal={id:"deal-1",sellerLeadId:"seller-1",address:"10 Main Street",asking:"240000"};
+ const link=buildSellerDealLinkage(seller,deal);
+ assert.equal(link.status,"linked");
+ assert.equal(link.ownerAttestedChecklistItems,1);
+ assert.equal(link.checklistItemsNeedingReview,1);
+ assert.equal(link.attachedEvidenceItems,2);
+ assert.equal(link.evidenceReviewPending,1);
+ assert.equal(link.contactPermission,"Not recorded");
+ assert.equal(link.ownerReviewWarnings.length,2);
+ assert.match(link.interpretation,/not independent verification/);
+ assert.equal(buildSellerDealLinkage({id:"other"},deal).status,"unlinked");
+});
+test("underwriting and disposition preserve seller-to-property context without seller outreach",()=>{
+ const worker=fs.readFileSync(path.join(__dirname,"..","automation-worker.js"),"utf8");
+ const agents=fs.readFileSync(path.join(__dirname,"..","agents.js"),"utf8");
+ assert.match(worker,/sellerDealLinkage:buildSellerDealLinkage/);
+ assert.match(worker,/sellerDealLinkage:d.autoUnderwriting\?\.sellerDealLinkage/);
+ assert.match(worker,/sellerDealLinkage\|\|null/);
+ assert.match(agents,/Seller lead linked/);
+ assert.match(agents,/Seller-to-property linkage/);
+ assert.match(worker,/Contact permission on file does not authorize this system to contact the seller/);
 });
