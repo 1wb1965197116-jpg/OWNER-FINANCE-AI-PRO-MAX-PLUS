@@ -51,6 +51,8 @@
   const interest=val("bufferInterestTreatment"), deferredDue=val("bufferDeferredDue"), possession=val("bufferPossession"), rights=val("bufferRights"), contingency=val("bufferContingencies"), sellerCredit=val("bufferSellerCredit"), notes=val("bufferProposalNotes");
   const balance=price!==null?Math.max(0,price-(cash||0)):null;
   const dealId=$("bufferProposalDeal")?.value||"";
+  const selectedDeal=dealId?readArray(DEALS_KEY).find(d=>String(d.id)===String(dealId)):null;
+  const selectedSeller=selectedDeal?.sellerLeadId?readArray(SELLERS_KEY).find(x=>String(x.id)===String(selectedDeal.sellerLeadId)):null;
   const lines=[
    "NON-BINDING SELLER-FINANCING DISCUSSION TERM SHEET",
    "Prepared: "+new Date().toLocaleDateString(),
@@ -59,6 +61,9 @@
    "PROPERTY / PARTIES",
    "Property: "+address,
    "Linked saved property record ID: "+(dealId||"None selected"),
+   "Property data origin: "+(selectedDeal?"Saved property record; individual fields may be owner-entered or estimates":"Manually entered into proposal builder"),
+   "Linked seller CRM record: "+(selectedSeller?"Present; seller identity, ownership and authority are NOT independently verified":selectedDeal?.sellerLeadId?"Missing or ambiguous seller link":"No linked seller CRM record"),
+   "ARV verification status: "+(selectedDeal?.ownerVerifiedArv===true&&Number(selectedDeal?.verifiedArv)>0?"Marked owner-verified; independently review supporting evidence":"Not confirmed as verified"),
    "Seller: "+seller,
    "Proposed buyer / entity: "+buyer,
    "",
