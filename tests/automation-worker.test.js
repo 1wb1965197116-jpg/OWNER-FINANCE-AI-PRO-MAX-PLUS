@@ -290,3 +290,22 @@ test("financing snapshots remain part of the property record used by encrypted w
  assert.match(server,/workspace_records/);
  assert.match(server,/record_type/);
 });
+
+test("deal risk engine computes entered NOI, debt service, cash requirement and pre-sale spread",()=>{
+ const r=require("../deal-risk-engine").analyzeDeal({asking:200000,arv:280000,repairs:20000,down:40000,rate:6,years:30,rent:2400,expenses:700,closing:5000,strategy:"Conventional"});
+ assert.equal(r.monthlyNOI,1700);assert.ok(r.monthlyDebtService>0);assert.notEqual(r.monthlyCashflow,null);assert.equal(r.preSaleExitSpread,55000);assert.equal(r.cashRequired,65000);
+});
+test("deal risk engine preserves unknowns rather than treating blanks as zero",()=>{
+ const r=require("../deal-risk-engine").analyzeDeal({asking:250000,repairs:10000,strategy:"Seller financing"});
+ assert.equal(r.monthlyNOI,null);assert.equal(r.monthlyCashflow,null);assert.equal(r.dscr,null);assert.ok(r.missingInputs.includes("Monthly rent"));assert.ok(r.missingInputs.includes("Monthly operating expenses"));assert.ok(r.missingInputs.includes("Interest rate"));assert.equal(r.riskLevel,"unknown");
+});
+test("deal risk engine flags negative cash flow, weak DSCR, negative exit spread and balloon risk",()=>{
+ const r=require("../deal-risk-engine").analyzeDeal({asking:300000,arv:290000,repairs:40000,down:30000,rate:9,years:20,rent:1700,expenses:900,closing:10000,balloon:2,strategy:"Seller financing"});
+ assert.ok(r.flags.some(x=>/negative monthly cash flow/i.test(x)));assert.ok(r.flags.some(x=>/below 1.00/i.test(x)));assert.ok(r.flags.some(x=>/negative pre-sale exit spread/i.test(x)));assert.ok(r.flags.some(x=>/balloon/i.test(x)));assert.equal(r.riskLevel,"high");
+});
+test("deal risk queue ranks high risk before incomplete data",()=>{
+ const risk=require("../deal-risk-engine");const rows=risk.rankDeals([{id:"missing",asking:200000},{id:"bad",asking:300000,arv:290000,repairs:40000,down:30000,rate:9,years:20,rent:1700,expenses:900,closing:10000,balloon:2,strategy:"Seller financing"}]);assert.equal(rows[0].deal.id,"bad");assert.equal(rows[1].deal.id,"missing");
+});
+test("deal risk engine clearly distinguishes exit spread from net profit",()=>{
+ const r=require("../deal-risk-engine").analyzeDeal({asking:100000,arv:150000,repairs:10000,closing:3000});assert.match(r.disclaimer,/not net profit/i);assert.match(r.disclaimer,/not a buy recommendation/i);
+});
