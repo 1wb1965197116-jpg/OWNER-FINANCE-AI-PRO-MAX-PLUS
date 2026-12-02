@@ -556,3 +556,15 @@ test("jurisdiction source directory returns matching official portals for suppor
  assert.ok(other.some(x=>x.url==="https://nj.gov/transparency/property/"));
  assert.equal(other.some(x=>x.url.includes("ocean.nj.us")),false);
 });
+
+test("one-click official portal retrieval batches supported portal pages, records failures and never promotes webpage text to verified records",()=>{
+ const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8"),html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+ assert.match(html,/id="retrieveOfficialPortalPages"/);
+ assert.match(app,/getKnownOfficialSources\(profile\)/);
+ assert.match(app,/\/api\/research\/scrape/);
+ assert.match(app,/retrievalSummary/);
+ assert.match(app,/retrievalErrors/);
+ assert.match(app,/retrieved_webpage_not_verified_record/);
+ assert.match(app,/verificationStatus:"unverified"/);
+ assert.match(app,/No official record, ownership, lien, tax status, permit status or legal fact was verified/);
+});
