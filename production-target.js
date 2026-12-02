@@ -101,11 +101,12 @@
    for(const [id,value] of Object.entries(values)){const node=$(id);if(node)node.textContent=fmt(value)}
    const verified=Number(values.cloudPipelineClosed)||0,unlocked=verified>=200;
    const countNode=$("integrationVerifiedClosings"),badge=$("stagedIntegrationsBadge"),status=$("stagedIntegrationsStatus"),active=$("integrationActiveCount"),csv=$("importMotivatedCsv");
+   for(const id of ["providerPropstream","providerBatchLeads","providerDealMachine"]){const node=$(id);if(node)node.textContent=unlocked?"UNLOCKED · READY TO CONNECT":"LOCKED · OFF"}
    if(countNode)countNode.textContent=fmt(verified);
    if(badge){badge.textContent=unlocked?"OTHER PROVIDERS UNLOCKED · "+fmt(verified)+" / 200":"OTHER PROVIDERS LOCKED · "+fmt(verified)+" / 200";badge.classList.toggle("success",unlocked)}
    if(active)active.textContent="1";
    if(csv)csv.disabled=false;
-   if(status)status.textContent=unlocked?"Milestone reached. Paid integrations remain OFF until you explicitly connect and approve each provider. No subscription or data transfer has been started.":"Paid integrations and iSpeedToLead CSV intake remain OFF. "+fmt(Math.max(0,200-verified))+" more unique owner-confirmed cloud closings are required. Manual target entries do not count.";
+   if(status)status.textContent=unlocked?"Milestone reached: all three staged providers are unlocked together and ready for connection. iSpeedToLead intake remains enabled. Each provider still needs your account authorization and any required paid plan; nothing is purchased or connected automatically.":"iSpeedToLead intake remains enabled. PropStream, BatchLeads and DealMachine stay OFF until "+fmt(Math.max(0,200-verified))+" more unique owner-confirmed cloud closings are verified in encrypted cloud records. Manual target entries do not count.";
    const newest=data.records.reduce((latest,r)=>{const t=Date.parse(r.updatedAt||"");return Number.isFinite(t)?Math.max(latest,t):latest},0);
    const savedAt=newest?new Date(newest).toLocaleString():"No saved record timestamp";
    if(note)note.textContent="Secure cloud snapshot loaded for "+(me.user?.email||"your account")+". "+data.records.length+" encrypted records retrieved. Latest record update: "+savedAt+". This is the last uploaded cloud copy; newer changes on another device are not included until uploaded.";
