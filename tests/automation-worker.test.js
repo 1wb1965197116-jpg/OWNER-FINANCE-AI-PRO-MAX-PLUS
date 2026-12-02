@@ -428,3 +428,31 @@ test("RentCast research normalizer safely handles absent provider datasets",()=>
  const r=api.normalizeMarketResearch({});
  assert.equal(r.rent,null);assert.equal(r.value,null);assert.equal(r.source,"");
 });
+
+test("property diligence can link seller evidence as received without owner-review or verification",()=>{
+ const api=require("../due-diligence-engine");
+ const linked=api.attachEvidenceReference({status:"open",notes:"Existing note"},{id:"ev-1",fileName:"title.pdf",storage:"cloud",addedAt:"2026-12-01",aiReview:{reviewedAt:"2026-12-02",review:{summary:"Document appears to mention a parcel number."}}},"seller-1","title-search");
+ assert.equal(linked.status,"received");
+ assert.equal(linked.documentReferences.length,1);
+ assert.equal(linked.documentReferences[0].id,"ev-1");
+ assert.match(linked.notes,/AI reading summary \(unverified\)/);
+ assert.match(linked.notes,/Existing note/);
+ assert.equal(api.summarize([["Title",["Title commitment"]]],{"0-0":linked}).complete,0);
+ assert.equal(api.summarize([["Title",["Title commitment"]]],{"0-0":linked}).counts.received,1);
+});
+test("property diligence evidence links deduplicate and preserve owner-reviewed status",()=>{
+ const api=require("../due-diligence-engine");
+ const original={status:"owner_reviewed",sourceName:"Owner source",notes:"Reviewed by owner"};
+ const ev={id:"ev-2",fileName:"tax.pdf",storage:"cloud"};
+ const first=api.attachEvidenceReference(original,ev,"seller-2","tax");
+ const second=api.attachEvidenceReference(first,ev,"seller-2","tax");
+ assert.equal(second.status,"owner_reviewed");
+ assert.equal(second.sourceName,"Owner source");
+ assert.equal(second.documentReferences.length,1);
+});
+test("property diligence renders explicit seller-evidence attachment without automatic verification",()=>{
+ const app=require("node:fs").readFileSync(require("node:path").join(__dirname,"..","app.js"),"utf8");
+ assert.match(app,/Attach as received/);
+ assert.match(app,/attachEvidenceReference/);
+ assert.match(app,/This does not verify the document or mark it owner-reviewed/);
+});
