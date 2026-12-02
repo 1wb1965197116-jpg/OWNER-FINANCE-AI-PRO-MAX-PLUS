@@ -12,8 +12,7 @@
   const target=$("dailyClosingTargetValue"),count=$("dailyClosingActual"),gap=$("dailyClosingRemaining"),bar=$("dailyClosingProgressBar"),label=$("dailyClosingProgressText"),status=$("dailyClosingTargetStatus");
   if(!target||!count||!gap||!bar||!label||!status)return;
   target.textContent=isWorkday?TARGET.toLocaleString("en-US"):"—";count.textContent=actual.toLocaleString("en-US");gap.textContent=isWorkday?remaining.toLocaleString("en-US"):"Weekend research";bar.style.width=pct+"%";label.textContent=isWorkday?actual+" / "+TARGET+" owner-confirmed closings today · "+pct+"%":"Weekend research mode · weekday closing target resumes Monday";
-  status.textContent=isWorkday?(actual>=TARGET?"Daily target reached based on owner-confirmed closing dates.":"Remaining: "+remaining+" actual closings today. Monday–Friday target: 40. Only deals marked Closed with an owner-confirmed closing date are counted."):"Saturday and Sunday are research days. New acquisition discoveries are saved to the Monday review queue; weekend discoveries are not counted as closings.";
-  window.OwnerFinanceWeekendQueue?.render();
+  status.textContent=isWorkday?(actual>=TARGET?"Daily target reached based on owner-confirmed closing dates.":"Remaining: "+remaining+" owner-confirmed closings today. Monday–Friday target: 40. Only deals marked Closed with an owner-confirmed closing date are counted."):"Weekend operating mode: new listings and acquisition discoveries go directly into the Deal Analyzer or Seller CRM and can continue through research and preliminary underwriting. Your signature and final approval remain required.";
  }
  window.addEventListener("load",render);window.addEventListener("focus",render);window.addEventListener("pageshow",render);window.addEventListener("storage",render);window.addEventListener("ofpm:deal-activity-updated",render);render();
 })();
