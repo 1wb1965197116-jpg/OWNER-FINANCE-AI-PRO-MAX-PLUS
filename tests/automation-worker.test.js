@@ -787,3 +787,48 @@ test("acquisition queue displays consolidated evidence status and conflict count
  assert.match(app,/Document conflicts/);
  assert.match(app,/Open review items/);
 });
+
+
+test("deal command center turns saved opportunity analysis into explainable next internal steps",()=>{
+ const engine=require("../acquisition-opportunity-engine");
+ const stale={id:"command-stale",address:"10 Main St",consolidatedDealReview:{generatedAt:"2026-12-01T12:00:00.000Z"},propertyEvidenceFiles:[{addedAt:"2026-12-02T12:00:00.000Z"}]};
+ const result=engine.buildCommandCenter([stale],[],null);
+ assert.equal(result.total,1);
+ assert.equal(result.items[0].nextAction.key,"consolidated_review");
+ assert.equal(result.items[0].nextAction.title,"Refresh Consolidated Deal Review");
+ assert.equal(result.items[0].nextAction.priority,"high");
+ assert.match(result.disclaimer,/Owner approval remains required/);
+});
+
+test("deal command center prioritizes seller link and evidence blockers ahead of routine unknowns",()=>{
+ const engine=require("../acquisition-opportunity-engine");
+ const rows=engine.buildCommandCenter([
+  {id:"unknown",address:"1 Oak St"},
+  {id:"seller",address:"2 Pine St",sellerLeadId:"missing-seller"},
+  {id:"conflict",address:"3 Cedar St",propertyRecordComparison:{findings:[{field:"asking"}]}}
+ ],[],null);
+ const keys=rows.items.map(x=>x.nextAction.key);
+ assert.equal(keys[0],"seller_link");
+ assert.equal(keys[1],"resolve_risk");
+ assert.equal(keys[2],"underwriting");
+});
+
+test("deal command center is read-only and excludes public buyer research as coverage",()=>{
+ const engine=require("../acquisition-opportunity-engine");
+ const deal={id:"read-only",address:"4 Elm St",buyerResearch:{candidates:[{status:"unverified"}]}};
+ const before=JSON.stringify(deal);
+ const result=engine.buildCommandCenter([deal],[],null);
+ assert.equal(JSON.stringify(deal),before);
+ assert.equal(result.items[0].analysis.buyerCounts.savedProfiles,null);
+ assert.equal(result.items[0].nextAction.key,"underwriting");
+});
+
+test("deal command center dashboard is wired to saved deals and manual refresh",()=>{
+ const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
+ const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+ assert.match(app,/function renderDealCommandCenter/);
+ assert.match(app,/buildCommandCenter\(deals/);
+ assert.match(app,/refreshDealCommandCenter/);
+ assert.match(html,/id="dealCommandCenter"/);
+ assert.match(html,/AI Deal Command Center/);
+});
