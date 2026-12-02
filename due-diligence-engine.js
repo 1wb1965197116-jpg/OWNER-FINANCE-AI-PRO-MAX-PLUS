@@ -5,7 +5,7 @@
  function normalizeRecord(raw={}){
   if(raw===true)raw={status:"owner_reviewed"};
   const status=STATUSES.includes(raw.status)?raw.status:"open";
-  return {status,sourceName:String(raw.sourceName||"").slice(0,180),sourceUrl:String(raw.sourceUrl||"").slice(0,1000),checkedAt:String(raw.checkedAt||"").slice(0,40),notes:String(raw.notes||"").slice(0,3000),documentReferences:(Array.isArray(raw.documentReferences)?raw.documentReferences:[]).slice(0,12).map(x=>({id:String(x.id||"").slice(0,128),sellerLeadId:String(x.sellerLeadId||"").slice(0,128),qualificationItemKey:String(x.qualificationItemKey||"").slice(0,100),fileName:String(x.fileName||"").slice(0,180),storage:String(x.storage||"").slice(0,20),addedAt:String(x.addedAt||"").slice(0,40),aiReviewAt:String(x.aiReviewAt||"").slice(0,40),aiSummary:String(x.aiSummary||"").slice(0,700)})).filter(x=>x.id)};
+  return {status,sourceName:String(raw.sourceName||"").slice(0,180),sourceUrl:String(raw.sourceUrl||"").slice(0,1000),checkedAt:String(raw.checkedAt||"").slice(0,40),notes:String(raw.notes||"").slice(0,3000),documentReferences:(Array.isArray(raw.documentReferences)?raw.documentReferences:[]).slice(0,12).map(x=>({id:String(x.id||"").slice(0,128),dealId:String(x.dealId||"").slice(0,128),category:String(x.category||"").slice(0,60),sellerLeadId:String(x.sellerLeadId||"").slice(0,128),qualificationItemKey:String(x.qualificationItemKey||"").slice(0,100),fileName:String(x.fileName||"").slice(0,180),storage:String(x.storage||"").slice(0,20),addedAt:String(x.addedAt||"").slice(0,40),aiReviewAt:String(x.aiReviewAt||"").slice(0,40),aiSummary:String(x.aiSummary||"").slice(0,700)})).filter(x=>x.id)};
  }
  function summarize(groups,records={}){
   const rows=[];let counts={open:0,requested:0,received:0,owner_reviewed:0,issue:0,not_applicable:0};
@@ -50,7 +50,7 @@
   record.documentReferences.push({id,dealId:String(dealId||"").slice(0,128),category:String(category||"other").slice(0,60),fileName:String(ev.fileName||"Property document").slice(0,180),storage:"cloud",addedAt:String(ev.addedAt||"").slice(0,40),aiReviewAt:"",aiSummary:""});
   if(record.status==="open"||record.status==="requested")record.status="received";
   if(!record.sourceName)record.sourceName=String(ev.fileName||"Property document").slice(0,180);
-  const note="Attached property document: "+String(ev.fileName||"Property document")+". Receipt only; owner must inspect the original. No authentication or independent verification is implied.";
+  const note="Attached property document: "+String(ev.fileName||"Property document")+". Receipt only; owner must inspect the original. No authentication or independent verification is implied."+(summary?" AI reading summary (unverified): "+summary:"");
   record.notes=(record.notes?record.notes+"\\n":"")+note;record.notes=record.notes.slice(0,3000);return record;
  }
 
