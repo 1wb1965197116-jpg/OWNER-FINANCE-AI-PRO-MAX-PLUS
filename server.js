@@ -359,6 +359,22 @@ async function handleWorkspace(req,res,url){
  let user;try{user=await currentSession(req)}catch{return json(res,503,{error:"Account service temporarily unavailable."})}
  if(!user)return json(res,401,{error:"Sign in before using encrypted cloud storage."});
  if(url==="/api/workspace/evidence"||url.startsWith("/api/workspace/evidence/")||url==="/api/workspace/property-evidence"||url.startsWith("/api/workspace/property-evidence/"))return handleWorkspaceEvidence(req,res,user);
+ if(url==="/api/workspace/negotiation-history"){
+  const recordId="negotiation-history-v1";
+  if(req.method==="GET"){
+   try{const history=await tx(async c=>{await setUser(c,user.id);const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='diligence' AND client_record_id=$2 LIMIT 1",[user.id,recordId]);return q.rowCount?decryptWorkspace(q.rows[0]):[]});return json(res,200,{ok:true,history:Array.isArray(history)?history:[],encryptedAtRest:true})}
+   catch(e){console.error("Negotiation history load failed:",e.message);return json(res,503,{error:"Encrypted negotiation history could not be loaded."})}
+  }
+  if(req.method!=="POST")return json(res,405,{error:"Method not allowed."});
+  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+  if(!rateLimit(req))return json(res,429,{error:"Negotiation history save limit reached."});
+  let body;try{body=await readBody(req,1024*1024)}catch(e){return json(res,400,{error:e.message})}
+  const history=body?.history,allowedTypes=new Set(["scenario","counteroffer","outcome"]);
+  if(!Array.isArray(history)||history.length>1000)return json(res,400,{error:"Send no more than 1,000 history records."});
+  for(const item of history){if(!item||typeof item!=="object"||Array.isArray(item)||typeof item.id!=="string"||item.id.length>160||!allowedTypes.has(item.type)||typeof item.dealId!=="string"||item.dealId.length>160||typeof item.createdAt!=="string"||item.createdAt.length>40)return json(res,400,{error:"A history record has an invalid identifier, type, deal link or timestamp."});if(item.type==="outcome"&&item.outcome==="closed"&&(!item.closeDate||!/^\d{4}-\d{2}-\d{2}$/.test(item.closeDate)))return json(res,400,{error:"Closed outcomes require an owner-entered closing date."})}
+  try{await tx(async c=>{await setUser(c,user.id);await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["negotiation-history:"+user.id]);const enc=encryptWorkspace(history);await c.query("INSERT INTO workspace_records(user_id,record_type,client_record_id,schema_version,encryption_key_version,nonce,auth_tag,ciphertext,safe_metadata) VALUES($1,'diligence',$2,1,1,$3,$4,$5,$6::jsonb) ON CONFLICT(user_id,record_type,client_record_id) DO UPDATE SET schema_version=1,encryption_key_version=1,nonce=EXCLUDED.nonce,auth_tag=EXCLUDED.auth_tag,ciphertext=EXCLUDED.ciphertext,safe_metadata=EXCLUDED.safe_metadata,updated_at=now()",[user.id,recordId,enc.nonce,enc.authTag,enc.ciphertext,JSON.stringify({kind:"negotiation_history",recordCount:history.length})]);await c.query("INSERT INTO audit_events(user_id,event_type,record_type,record_id) VALUES($1,$2,'diligence',$3)",[user.id,"negotiation_history_saved",recordId])});return json(res,200,{ok:true,count:history.length,encryptedAtRest:true})}
+  catch(e){console.error("Negotiation history save failed:",e.message);return json(res,503,{error:"Negotiation history could not be saved to encrypted cloud storage."})}
+ }
  if(url==="/api/workspace/delegation"){
   if(req.method==="GET"){
    try{const policy=await tx(async c=>{await setUser(c,user.id);const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' AND client_record_id=$2 LIMIT 1",[user.id,"ofpmplus_delegated_authorization_v1"]);return q.rowCount?decryptWorkspace(q.rows[0]):null});return json(res,200,{ok:true,policy,configured:Boolean(policy),encryptedAtRest:true})}catch(e){return json(res,503,{error:"Delegation policy could not be loaded from secure cloud storage."})}
