@@ -12,7 +12,7 @@
    const key=gi+"-"+i,record=normalizeRecord(records[key]||((records.checks||{})[key]?{status:"owner_reviewed"}:{}));
    counts[record.status]++;rows.push({key,group:String(g[0]||""),label:String(label),...record});
   }));
-  const applicable=rows.filter(x=>x.status!=="not_applicable"),complete=applicable.filter(x=>x.status==="owner_reviewed"||x.status==="received").length;
+  const applicable=rows.filter(x=>x.status!=="not_applicable"),complete=applicable.filter(x=>x.status==="owner_reviewed").length;
   const issues=rows.filter(x=>x.status==="issue"),missing=rows.filter(x=>x.status==="open"||x.status==="requested");
   return {rows,counts,total:rows.length,applicable:applicable.length,complete,issues,missing,completionPercent:applicable.length?Math.round(complete/applicable.length*100):0,gate:issues.length?"Issues recorded":missing.length?"Diligence outstanding":"Owner review recorded — professional verification still required",disclaimer:"This register records owner-entered workflow status only. It does not independently verify source documents, ownership, title, legal compliance, market value, rent, condition, insurance, financing or any third-party statement."};
  }
