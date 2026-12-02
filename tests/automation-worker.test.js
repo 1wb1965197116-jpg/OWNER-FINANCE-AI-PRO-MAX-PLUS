@@ -600,3 +600,15 @@ test("NJ address search tolerates common township and street suffix abbreviation
  assert.match(q.where,/ST_ADDRESS/);assert.match(q.where,/%123%/);assert.match(q.where,/%MAIN%/);
  assert.match(q.where,/%JACKSON%/);assert.doesNotMatch(q.where,/%JACKSON TOWNSHIP%/);
 });
+
+test("Ocean County Clerk workflow guides owner-controlled searches and keeps portal documents unverified until reviewed",()=>{
+ const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8"),html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+ assert.match(html,/id="oceanClerkSearchPanel"/);
+ assert.match(html,/https:\/\/sng\.co\.ocean\.nj\.us\/publicsearch\//);
+ assert.match(app,/renderOceanClerkSearchGuide/);
+ assert.match(app,/Search by Parcel ID first/);
+ assert.match(app,/MORT,MTG/);
+ assert.match(app,/LISPEN,NOTLIS,NTCELIS/);
+ assert.match(app,/upload it in this property/);
+ assert.match(app,/not a complete title search/);
+});
