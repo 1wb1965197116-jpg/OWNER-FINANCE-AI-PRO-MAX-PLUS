@@ -296,6 +296,18 @@ async function searchLiveProperties(){
  finally{btn.disabled=false;btn.textContent="Search live property listings"}
 }
 document.getElementById("livePropertySearch").addEventListener("click",searchLiveProperties);
+async function runAcquisitionSweep(){
+ const btn=document.getElementById("runAcquisitionSweep"),box=document.getElementById("acquisitionSweepResults");
+ const payload={location:document.getElementById("acqLocation").value.trim()||"United States",minPrice:document.getElementById("acqMin").value,maxPrice:document.getElementById("acqMax").value,propertyType:document.getElementById("acqType").value,strategy:document.getElementById("acqStrategy").value};
+ btn.disabled=true;btn.textContent="Searching public sources…";box.classList.remove("empty");box.textContent="Running active-listing, creative-finance and motivated/distressed searches…";
+ try{const r=await fetch("/api/acquisition/sweep",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)}),data=await r.json();if(!r.ok)throw new Error(data.error||"Acquisition sweep failed.");if(!Array.isArray(data.results)||!data.results.length){box.innerHTML='<div class="empty">No public results were returned. Broaden the location or change the strategy.</div>';return}
+ box.innerHTML='<div class="search-intro"><b>'+data.count+' unique public research results</b><p>'+esc(data.location)+' · '+esc(data.source)+' · Retrieved '+esc(new Date(data.retrievedAt).toLocaleString())+' · '+data.queryCount+' search categories</p><small>'+esc(data.notice)+'</small></div><div class="production-metrics">'+data.groups.map(g=>'<div><small>'+esc(g.category)+'</small><b>'+g.count+'</b></div>').join("")+'</div><div class="live-list-grid">'+data.results.map((x,i)=>'<article class="live-list-card"><b>'+esc(x.title)+'</b><span>'+esc(x.category)+' · <b>UNVERIFIED</b></span><span>'+esc(x.description||"No description returned by source.")+'</span><small>'+esc(new URL(x.url).hostname)+' · '+esc(new Date(x.retrievedAt).toLocaleDateString())+'</small><div class="actions"><a class="secondary small" href="'+esc(x.url)+'" target="_blank" rel="noopener noreferrer">Open source ↗</a><button class="secondary small" type="button" data-copy-sweep="'+i+'">Copy lead details</button></div></article>').join("")+'</div><p class="notice">No seller or owner has been identified or contacted by this search. Verify active status, ownership, authority, price, condition, liens, title, occupancy, rents and financing terms independently.</p>';
+ box.querySelectorAll("[data-copy-sweep]").forEach(b=>b.onclick=async()=>{const x=data.results[Number(b.dataset.copySweep)],copy="Title: "+x.title+"\nCategory: "+x.category+"\nSource: "+x.url+"\nRetrieved: "+x.retrievedAt+"\nStatus: UNVERIFIED\nDescription: "+x.description;try{await navigator.clipboard.writeText(copy);b.textContent="Copied"}catch{b.textContent="Copy unavailable"}});
+ window.lastAcquisitionSweepSpeech="The acquisition sweep returned "+data.count+" unique public research results for "+data.location+". These are unverified research leads. No ownership, seller authority, active listing status or financing terms have been verified.";
+ }catch(e){box.innerHTML='<div class="notice">'+esc(e.message)+'</div>'}finally{btn.disabled=false;btn.textContent="Run AI acquisition sweep"}
+}
+document.getElementById("runAcquisitionSweep").addEventListener("click",runAcquisitionSweep);
+
 
 const DILIGENCE_GROUPS=[
  ["Seller, ownership & title",["Confirm seller identity and legal authority to sell","Obtain current title commitment or preliminary title report","Review recorded liens, mortgages, judgments and tax liens","Confirm vesting, ownership entities and required signatures","Check easements, restrictions, covenants and access rights"]],
