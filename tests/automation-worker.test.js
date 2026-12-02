@@ -849,3 +849,19 @@ test("execution workspace rejects unknown stages and invalid statuses",()=>{
 test("execution checklist excludes public buyer research as qualified coverage",()=>{
  const deal={id:"d3",disposition:{buyerResearchCandidates:[{name:"Unverified candidate"}]}};const w=execution.buildWorkspace(deal);assert.equal(w.stages[3].status,"not_started");assert.match(w.stages[3].description,/Public research candidates are not qualified buyers/);
 });
+
+const {runBounded}=require("../automation-worker");
+test("background worker runs independent claimed jobs concurrently but respects its concurrency cap",async()=>{
+ let active=0,peak=0,finished=0;
+ await runBounded([1,2,3,4,5,6],3,async()=>{active++;peak=Math.max(peak,active);await new Promise(resolve=>setTimeout(resolve,8));finished++;active--});
+ assert.equal(peak,3);assert.equal(finished,6);assert.equal(active,0);
+});
+test("parallel operations board reports property workstreams and keeps device-scope disclaimer",()=>{
+ const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
+ const html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
+ assert.match(app,/function renderParallelOperationsBoard/);
+ assert.match(app,/AUTO_UNDERWRITING_CONCURRENCY=3/);
+ assert.match(app,/device-level operations snapshot/);
+ assert.match(html,/Parallel Operations Board/);
+ assert.match(html,/id="parallelOperationsBoard"/);
+});
