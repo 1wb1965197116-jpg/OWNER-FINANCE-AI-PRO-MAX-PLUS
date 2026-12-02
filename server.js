@@ -494,6 +494,16 @@ async function handleISpeedWebhook(req,res){
    const u=await c.query("SELECT id FROM app_users WHERE account_status='active' ORDER BY created_at ASC LIMIT 1");
    if(!u.rowCount)throw new Error("Owner account not found.");
    await setUser(c,u.rows[0].id);
+   const dealRows=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' AND client_record_id='ofpmplus_workspace_v1' LIMIT 1",[u.rows[0].id]);
+   let verifiedClosings=0;
+   if(dealRows.rowCount){
+    const savedDeals=decryptWorkspace(dealRows.rows[0])||[];
+    if(Array.isArray(savedDeals)){
+     const ids=new Set(savedDeals.filter(d=>d&&d.status==="Closed"&&d.closeout?.ownerConfirmedAt&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(d.closeout?.closedDate||""))).map(d=>String(d.id||"")).filter(Boolean));
+     verifiedClosings=ids.size;
+    }
+   }
+   if(verifiedClosings<200)return json(res,423,{error:"Paid lead integrations are locked until 200 unique owner-confirmed closed deals are saved in the encrypted cloud workspace.",verifiedClosings,required:200,integration:"iSpeedToLead"});
    await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["lead-intake:"+u.rows[0].id]);
    const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' AND client_record_id=$2 LIMIT 1",[u.rows[0].id,clientId]);
    let leads=[];
