@@ -337,7 +337,7 @@ test("acquisition opportunity engine keeps unknown financial facts visible and r
 test("acquisition sourcing builds three targeted search categories with user market and filters",()=>{
  const {buildAcquisitionSweepQueries}=require("../acquisition-sourcing");
  const q=buildAcquisitionSweepQueries({location:"Jackson, NJ",propertyType:"5+ unit apartment",strategy:"Owner financing",minPrice:"500000",maxPrice:"1000000"});
- assert.equal(q.length,3);assert.ok(q.every(x=>x.query.includes("Jackson, NJ")));assert.ok(q[0].query.includes("5+ unit apartment"));assert.ok(q[0].query.includes("$500000"));assert.match(q[1].query,/owner financing|owner carry/i);
+ assert.equal(q.length,3);assert.ok(q.every(x=>x.query.includes("Jackson, NJ")));assert.ok(q[0].query.includes("5+ unit apartment"));assert.ok(q[0].query.includes("USD 500000"));assert.match(q[1].query,/owner financing|owner carry/i);
 });
 test("acquisition sourcing normalizes and deduplicates URLs without upgrading research to verified leads",()=>{
  const {normalizeAcquisitionResults}=require("../acquisition-sourcing");

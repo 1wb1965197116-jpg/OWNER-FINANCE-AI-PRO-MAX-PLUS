@@ -395,8 +395,8 @@ async function handleWorkspace(req,res,url){
    return json(res,200,{ok:true,policy,encryptedAtRest:true,message:"Owner delegation policy stored in encrypted cloud workspace. External messaging and offer dispatch remain disabled until their separate server-side gates and providers are implemented."});
   }catch(e){console.error("Delegation policy save failed:",e.message);return json(res,503,{error:"Authorization could not be saved to secure cloud storage."})}
  }
- if(url==="/api/workspace/backups"){
-  if(req.method==="GET"){
+ if(url==="/api/workspace/backups"||url==="/api/workspace/backups/restore"){
+  if(req.method==="GET"&&url==="/api/workspace/backups"){
    try{const backups=await tx(async c=>{await setUser(c,user.id);const q=await c.query("SELECT client_record_id,created_at,safe_metadata FROM workspace_records WHERE user_id=$1 AND record_type='portfolio' AND safe_metadata->>'kind'='workspace_backup' ORDER BY created_at DESC LIMIT 30",[user.id]);return q.rows.map(r=>({backupId:r.client_record_id.replace(/^workspace-backup:/,""),createdAt:r.created_at,count:Number(r.safe_metadata?.recordCount||0),label:String(r.safe_metadata?.label||"Encrypted workspace backup")}))});return json(res,200,{ok:true,backups})}
    catch(e){console.error("Backup list failed:",e.message);return json(res,503,{error:"Cloud backup list could not be loaded."})}
   }
@@ -827,7 +827,7 @@ if(req.method==="POST"&&url==="/api/research/search"){
    const vendorFile=rel.endsWith("pdf.worker.mjs")?"pdf.worker.mjs":"pdf.mjs",vendorPath=path.join(ROOT,"node_modules","pdfjs-dist","build",vendorFile);
    return fs.readFile(vendorPath,(err,data)=>{if(err)return send(res,404,"PDF renderer unavailable","text/plain; charset=utf-8");send(res,200,data,"text/javascript; charset=utf-8",{"Cache-Control":"public, max-age=3600"})});
   }
-  const target=path.resolve(ROOT,rel);if(!new Set(["index.html","styles.css","app.js","deal-execution-engine.js","daily-closing-target.js","production-target.js","due-diligence-engine.js","verification-queue-engine.js","parcel-match-engine.js","delete-review.js","agents.js","buyer-matching.js","cash-flipper-intel.js","lead-lists.js","property-intel.js","fee-commission.html","fee-commission.js","buyer-portal.html","buyer-portal.js","anvil-ui.js","delegated-authorization.js","make-money-first.js","seller-proposal-builder.js","financing-ui.js","deal-negotiation-engine.js"]).has(rel))return send(res,404,"Not found","text/plain; charset=utf-8");if(!target.startsWith(ROOT+path.sep)&&target!==ROOT)return send(res,403,"Forbidden","text/plain");fs.readFile(target,(err,data)=>{if(err)return send(res,404,"Not found","text/plain; charset=utf-8");send(res,200,data,MIME[path.extname(target)]||"application/octet-stream")});
+  const target=path.resolve(ROOT,rel);if(!new Set(["index.html","styles.css","app.js","deal-execution-engine.js","daily-closing-target.js","production-target.js","due-diligence-engine.js","verification-queue-engine.js","parcel-match-engine.js","delete-review.js","agents.js","buyer-matching.js","cash-flipper-intel.js","lead-lists.js","property-intel.js","fee-commission.html","fee-commission.js","buyer-portal.html","buyer-portal.js","anvil-ui.js","delegated-authorization.js","make-money-first.js","seller-proposal-builder.js","financing-ui.js","deal-negotiation-engine.js","cloud-sync-review.js","financing-engine.js","deal-risk-engine.js","acquisition-opportunity-engine.js","acquisition-sourcing.js"]).has(rel))return send(res,404,"Not found","text/plain; charset=utf-8");if(!target.startsWith(ROOT+path.sep)&&target!==ROOT)return send(res,403,"Forbidden","text/plain");fs.readFile(target,(err,data)=>{if(err)return send(res,404,"Not found","text/plain; charset=utf-8");send(res,200,data,MIME[path.extname(target)]||"application/octet-stream")});
 });
 const readinessTimer=setInterval(()=>verifyDatabaseRole().catch(()=>{}),60000);
 readinessTimer.unref?.();
