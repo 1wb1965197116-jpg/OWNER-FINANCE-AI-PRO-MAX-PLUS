@@ -394,3 +394,25 @@ test("property creation from public research requires owner source review, addre
  assert.match(app,/if\(s\.researchOnly\)\{alert\("Review the original source/);
  assert.match(app,/Research-only records must be owner-reviewed before AI seller screening/);
 });
+
+
+test("due diligence evidence register keeps workflow statuses separate from independent verification",()=>{
+ const api=require("../due-diligence-engine");
+ const groups=[["Title",["Title commitment","Lien search"]]];
+ const s=api.summarize(groups,{"0-0":{status:"owner_reviewed",sourceName:"Title company",checkedAt:"2026-12-02"},"0-1":{status:"issue",notes:"Unreleased lien"}});
+ assert.equal(s.total,2);assert.equal(s.complete,1);assert.equal(s.issues.length,1);assert.equal(s.gate,"Issues recorded");
+ assert.match(s.disclaimer,/does not independently verify/);
+});
+test("due diligence report includes source metadata, open items and verification limitations",()=>{
+ const api=require("../due-diligence-engine");
+ const groups=[["Financial",["Tax bill","Insurance quote"]]];
+ const s=api.summarize(groups,{"0-0":{status:"received",sourceName:"Municipal tax office",sourceUrl:"https://example.com/tax",checkedAt:"2026-12-02",notes:"2025 bill"}});
+ const report=api.buildReport("10 Main St",s,"2026-12-02T12:00:00Z");
+ assert.match(report,/10 Main St/);assert.match(report,/Municipal tax office/);assert.match(report,/Insurance quote/);assert.match(report,/not independently verify/);
+});
+test("legacy due diligence checkboxes migrate as owner-reviewed, not verified",()=>{
+ const api=require("../due-diligence-engine");
+ const s=api.summarize([["Group",["Item"]]],{ "0-0":true });
+ assert.equal(s.rows[0].status,"owner_reviewed");
+ assert.match(s.disclaimer,/owner-entered workflow status only/);
+});
