@@ -49,7 +49,7 @@
    if(balloon!==null)warnings.push("Balloon balance is due before full amortization; refinancing is not guaranteed.");
    if(exit!==null&&exit<0)warnings.push("Preliminary resale spread is negative before holding, selling, taxes and financing costs.");
    if(stressExit!==null&&stressExit<0)warnings.push("Downside resale spread is negative before holding, selling, taxes and financing costs.");
-   return {...d,complete:true,principal:v.negPrice-d.down,capitalized:p.balance,payment:p.pmt,net,dscr:p.pmt>0?op/p.pmt:null,stress,upfront,exit,stressExit,maxPrice,balloon,warnings,appliedCredit};
+   return {...d,inputSnapshot:{...v},complete:true,principal:v.negPrice-d.down,capitalized:p.balance,payment:p.pmt,net,dscr:p.pmt>0?op/p.pmt:null,stress,upfront,exit,stressExit,maxPrice,balloon,warnings,appliedCredit};
   });
   latestScenarios=new Map(scenarios.filter(x=>x.complete).map(x=>[x.kind,x]));
   const complete=scenarios.filter(x=>x.complete),maxUpfront=Math.max(1,...complete.map(x=>x.upfront));
@@ -60,11 +60,50 @@
    if(!x.complete)return '<section class="crm-card"><h4>'+esc(x.name)+'</h4><p class="notice">Not comparable yet. Missing: '+esc(x.missing.join(", "))+'.</p></section>';
    return '<section class="crm-card"><h4>'+esc(x.name)+(rank.has(x.kind)?' · Rank '+rank.get(x.kind):'')+'</h4><div class="production-metrics">'+[
     ["Estimated cash needed",money(x.upfront)],["Seller note principal",money(x.principal)],["Balance after delay",money(x.capitalized)],["Monthly payment",money(x.payment)],["Monthly cash after debt",money(x.net)],["DSCR",x.dscr===null?"Unknown":x.dscr.toFixed(2)+"x"],["Stress monthly cash",money(x.stress)],["Deferred amount still owed",money(x.deferred||0)],["Balloon balance",money(x.balloon)],["Preliminary resale spread",money(x.exit)],["Stress resale spread",money(x.stressExit)],["70% ARV ceiling less repairs",money(x.maxPrice)]
-   ].map(([a,b])=>'<div><small>'+a+'</small><b>'+b+'</b></div>').join("")+'</div><p>'+esc(x.terms)+'</p><p class="muted">Comparison score: '+x.score+'/100. Transparent weighting: lower initial cash (30), up to six months payment buffer (15), positive stress cash flow (30), no/late balloon (15), and nonnegative stress resale spread when ARV is supplied (10). A missing ARV earns no resale-spread points.</p>'+(x.warnings.length?'<p class="notice">'+x.warnings.map(esc).join(" · ")+'</p>':'<p class="muted">No model warning triggered; this does not verify inputs or prove profitability.</p>')+'<button class="secondary" type="button" data-neg-use="'+esc(x.kind)+'">Use this structure in the proposal and calculators</button></section>';
+   ].map(([a,b])=>'<div><small>'+a+'</small><b>'+b+'</b></div>').join("")+'</div><p>'+esc(x.terms)+'</p><p class="muted">Comparison score: '+x.score+'/100. Transparent weighting: lower initial cash (30), up to six months payment buffer (15), positive stress cash flow (30), no/late balloon (15), and nonnegative stress resale spread when ARV is supplied (10). A missing ARV earns no resale-spread points.</p>'+(x.warnings.length?'<p class="notice">'+x.warnings.map(esc).join(" · ")+'</p>':'<p class="muted">No model warning triggered; this does not verify inputs or prove profitability.</p>')+'<div class="actions"><button class="secondary" type="button" data-neg-save="'+esc(x.kind)+'">Save scenario to deal history</button><button class="secondary" type="button" data-neg-use="'+esc(x.kind)+'">Use this structure in the proposal and calculators</button></div></section>';
   }).join("");
   $("negResults").innerHTML='<p class="muted">Ranked only among scenarios with all required terms entered. Scenarios that are incomplete are shown separately and are not assigned a score. Stress assumptions: rent −10%, expenses +15%, repairs +20%, ARV −10%.</p>'+cards+'<p class="notice">Not modeled: title, taxes, insurance, vacancy, utilities, maintenance timing, lease rights, lender consent, due-on-sale, legal/title costs beyond the entered closing figure, seller solvency, buyer qualification, taxes, licensing, state law or whether a seller will accept the terms. Master lease/option and subject-to are not numerically ranked because they need separate legal, title, lender-consent and possession analysis. Have local real-estate counsel and title professionals review every structure.</p>';
   $("negStatus").textContent=complete.length+" complete structure(s) compared. No offer was created or sent.";
  }
+
+ const HISTORY_KEY="ofpmplus_negotiation_history_v1";
+ function readHistory(){try{const x=JSON.parse(localStorage.getItem(HISTORY_KEY)||"[]");return Array.isArray(x)?x:[]}catch{return[]}}
+ function writeHistory(rows){localStorage.setItem(HISTORY_KEY,JSON.stringify(rows.slice(-1000)));renderHistory()}
+ function currentDeal(){const id=$("negDealSelect")?.value;const matches=savedDeals().filter(d=>String(d.id)===String(id));return matches.length===1?matches[0]:null}
+ function saveScenario(kind){
+  const x=latestScenarios.get(kind);if(!x){$("negStatus").textContent="Run comparison again before saving.";return}
+  const deal=currentDeal();if(!deal){$("negStatus").textContent="Select one saved property before saving a scenario. No deal record was changed.";return}
+  const rows=readHistory();rows.push({id:"neg-"+Date.now()+"-"+Math.random().toString(36).slice(2,8),dealId:String(deal.id),address:String(deal.address||""),type:"scenario",kind:x.kind,name:x.name,createdAt:new Date().toISOString(),inputs:x.inputSnapshot,metrics:{upfront:x.upfront,principal:x.principal,capitalized:x.capitalized,payment:x.payment,net:x.net,dscr:x.dscr,stress:x.stress,deferred:x.deferred||0,balloon:x.balloon,exit:x.exit,stressExit:x.stressExit,score:x.score},provenance:"Calculator snapshot of entered values and saved property link; inputs are not independently verified.",ownerConfirmed:false});
+  writeHistory(rows);$("negStatus").textContent="Scenario saved to this device's Deal History for "+(deal.address||"the selected property")+". It is not yet in encrypted cloud storage.";
+ }
+ function renderHistory(){
+  const host=$("negHistoryList");if(!host)return;const deal=currentDeal(),rows=readHistory().filter(r=>deal&&r.dealId===String(deal.id)).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
+  host.innerHTML=rows.length?rows.map(r=>'<section class="crm-card"><b>'+esc(r.name||r.type)+'</b><small>'+esc(new Date(r.createdAt).toLocaleString())+' · '+esc(r.type)+'</small><p>'+esc(r.notes||r.provenance||"Owner-entered record")+'</p>'+(r.metrics?'<p>Upfront '+money(r.metrics.upfront)+' · Monthly payment '+money(r.metrics.payment)+' · Monthly cash after debt '+money(r.metrics.net)+' · Stress cash '+money(r.metrics.stress)+'</p>':'')+(r.outcome?'<p><b>Owner-confirmed stage:</b> '+esc(r.outcome)+' · '+esc(r.closeDate||"No close date recorded")+'</p>':'')+'</section>').join(""):'<p class="muted">No history saved for the selected property on this device.</p>';
+  const baseline=$("negBaselineSelect");if(baseline){const old=baseline.value;baseline.innerHTML='<option value="">Choose saved baseline scenario</option>'+rows.filter(r=>r.type==="scenario").map(r=>'<option value="'+esc(r.id)+'">'+esc(r.name)+' · '+esc(new Date(r.createdAt).toLocaleDateString())+'</option>').join("");if(rows.some(r=>r.id===old))baseline.value=old}
+ }
+ function saveCounteroffer(){
+  const deal=currentDeal(),base=readHistory().find(r=>r.id===$("negBaselineSelect")?.value&&r.type==="scenario");
+  if(!deal){$("negHistoryStatus").textContent="Select one saved property first.";return}
+  if(!base){$("negHistoryStatus").textContent="Choose a saved baseline scenario first.";return}
+  const fields=["negCounterPrice","negCounterDown","negCounterRate","negCounterYears","negCounterDelay","negCounterDeferred","negCounterBalloon","negCounterCredit"];
+  const vals={};for(const id of fields){const e=$(id);if(!e||e.value.trim()===""){vals[id]=null;continue}const n=Number(e.value);if(!Number.isFinite(n)||n<0){$("negHistoryStatus").textContent="Counteroffer fields must be non-negative numbers.";return}vals[id]=n}
+  if(!Object.values(vals).some(v=>v!==null)){$("negHistoryStatus").textContent="Enter at least one counteroffer term.";return}
+  const note=String($("negCounterNotes")?.value||"").trim();
+  const rows=readHistory();rows.push({id:"counter-"+Date.now()+"-"+Math.random().toString(36).slice(2,8),dealId:String(deal.id),address:String(deal.address||""),type:"counteroffer",baselineId:base.id,baselineName:base.name,createdAt:new Date().toISOString(),terms:vals,notes:note,provenance:"Counteroffer terms manually entered by owner; not proof of seller communication or acceptance.",ownerConfirmed:false});
+  writeHistory(rows);$("negHistoryStatus").textContent="Counteroffer comparison record saved. Blank terms remain unknown; this does not indicate seller acceptance.";
+  const host=$("negHistoryList"),delta=$("negCounterDelta");
+  const diffs=[["Cash down",vals.negCounterDown,base.metrics?.upfront],["Monthly payment",null,base.metrics?.payment],["Deferred amount",vals.negCounterDeferred,base.metrics?.deferred],["Balloon months",vals.negCounterBalloon,null]];
+  if(delta)delta.innerHTML='<p><b>Recorded counteroffer vs baseline</b></p><p>Baseline upfront cash: '+money(base.metrics?.upfront)+' · Baseline monthly payment: '+money(base.metrics?.payment)+'</p><p>Counteroffer terms entered: '+Object.entries(vals).filter(([,v])=>v!==null).map(([k,v])=>esc(k.replace("negCounter",""))+": "+(k.includes("Rate")?v+"%":money(v))).join(" · ")+'</p><p class="muted">A full payment/cash-flow delta requires all relevant counteroffer terms plus verified operating figures. No missing term is assumed.</p>';
+ }
+ function saveOutcome(){
+  const deal=currentDeal();if(!deal){$("negHistoryStatus").textContent="Select one saved property first.";return}
+  const stage=$("negOutcomeStage")?.value;if(!stage){$("negHistoryStatus").textContent="Choose the owner-confirmed deal stage.";return}
+  const date=$("negOutcomeDate")?.value||"",notes=String($("negOutcomeNotes")?.value||"").trim();
+  if(stage==="closed"&&!date){$("negHistoryStatus").textContent="A closing date is required before recording Closed.";return}
+  const rows=readHistory();rows.push({id:"outcome-"+Date.now()+"-"+Math.random().toString(36).slice(2,8),dealId:String(deal.id),address:String(deal.address||""),type:"outcome",outcome:stage,closeDate:date||null,notes,createdAt:new Date().toISOString(),ownerConfirmed:true,provenance:"Stage and date explicitly confirmed by owner; not independently verified."});
+  writeHistory(rows);$("negHistoryStatus").textContent="Owner-confirmed stage recorded in device history. The property's main deal status was not changed.";
+ }
+
  function useScenario(kind){
   const x=latestScenarios.get(kind);if(!x){$("negStatus").textContent="That scenario is no longer available. Run the comparison again.";return}
   const values={bufferPrice:read("negPrice"),bufferArv:read("negArv"),bufferRent:read("negRent"),bufferExpenses:read("negExpenses"),bufferRepairs:read("negRepairs"),bufferClosing:read("negClosing"),bufferCashDown:x.down,bufferDeferredDown:x.deferred||0,bufferRate:read("negRate"),bufferYears:read("negYears"),bufferDelay:x.delay,bufferBalloon:read("negBalloon")};
@@ -76,5 +115,5 @@
   $("sellerProposalBuilder")?.scrollIntoView({behavior:"smooth",block:"start"});
  }
  function clear(){ids.forEach(k=>{if($(k))$(k).value=""});$("negResults").innerHTML="";$("negStatus").textContent="Inputs cleared. No saved property data was changed."}
- document.addEventListener("DOMContentLoaded",()=>{refreshDeals();$("negDealSelect")?.addEventListener("focus",refreshDeals);$("negLoadDeal")?.addEventListener("click",loadDeal);$("runNegotiationCompare")?.addEventListener("click",run);$("resetNegotiationCompare")?.addEventListener("click",clear);document.addEventListener("click",e=>{const b=e.target.closest("[data-neg-use]");if(b)useScenario(b.getAttribute("data-neg-use"))});document.addEventListener("ofpm:deal-activity-updated",refreshDeals);document.addEventListener("ofpm:cloud-deals-updated",refreshDeals)});
+ document.addEventListener("DOMContentLoaded",()=>{refreshDeals();$("negDealSelect")?.addEventListener("focus",refreshDeals);$("negLoadDeal")?.addEventListener("click",loadDeal);$("runNegotiationCompare")?.addEventListener("click",run);$("resetNegotiationCompare")?.addEventListener("click",clear);document.addEventListener("click",e=>{const b=e.target.closest("[data-neg-use]");if(b)useScenario(b.getAttribute("data-neg-use"))});document.addEventListener("ofpm:deal-activity-updated",refreshDeals);document.addEventListener("ofpm:cloud-deals-updated",refreshDeals);$("negDealSelect")?.addEventListener("change",renderHistory);$("negHistoryRefresh")?.addEventListener("click",renderHistory);$("negSaveCounteroffer")?.addEventListener("click",saveCounteroffer);$("negSaveOutcome")?.addEventListener("click",saveOutcome);document.addEventListener("click",e=>{const b=e.target.closest("[data-neg-save]");if(b)saveScenario(b.getAttribute("data-neg-save"))});renderHistory()});
 })();
