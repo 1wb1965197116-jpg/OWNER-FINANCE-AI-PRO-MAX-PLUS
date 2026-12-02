@@ -102,9 +102,9 @@
    const verified=Number(values.cloudPipelineClosed)||0,unlocked=verified>=200;
    const countNode=$("integrationVerifiedClosings"),badge=$("stagedIntegrationsBadge"),status=$("stagedIntegrationsStatus"),active=$("integrationActiveCount"),csv=$("importMotivatedCsv");
    if(countNode)countNode.textContent=fmt(verified);
-   if(badge){badge.textContent=unlocked?"ELIGIBLE TO ACTIVATE · "+fmt(verified)+" / 200":"LOCKED · "+fmt(verified)+" / 200";badge.classList.toggle("success",unlocked)}
-   if(active)active.textContent="0";
-   if(csv)csv.disabled=!unlocked;
+   if(badge){badge.textContent=unlocked?"OTHER PROVIDERS UNLOCKED · "+fmt(verified)+" / 200":"OTHER PROVIDERS LOCKED · "+fmt(verified)+" / 200";badge.classList.toggle("success",unlocked)}
+   if(active)active.textContent="1";
+   if(csv)csv.disabled=false;
    if(status)status.textContent=unlocked?"Milestone reached. Paid integrations remain OFF until you explicitly connect and approve each provider. No subscription or data transfer has been started.":"Paid integrations and iSpeedToLead CSV intake remain OFF. "+fmt(Math.max(0,200-verified))+" more unique owner-confirmed cloud closings are required. Manual target entries do not count.";
    const newest=data.records.reduce((latest,r)=>{const t=Date.parse(r.updatedAt||"");return Number.isFinite(t)?Math.max(latest,t):latest},0);
    const savedAt=newest?new Date(newest).toLocaleString():"No saved record timestamp";
