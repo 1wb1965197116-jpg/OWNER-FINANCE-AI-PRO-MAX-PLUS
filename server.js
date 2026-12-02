@@ -13,6 +13,7 @@ const {createWorker}=require("./automation-worker");
 const {validateEvidenceInput,publicEvidence,MAX_SELLER_FILES,MAX_SELLER_BYTES}=require("./evidence-storage");
 const {extractEvidenceText,extractRenderedPdfPages,buildDocumentReviewInput}=require("./document-review");
 const PORT=Number(process.env.PORT||3000),ROOT=__dirname;
+const {buildNJParcelQuery,normalizeNJParcelFeatures}=require("./nj-parcel-data");
 const scrypt=promisify(crypto.scrypt);
 const MIME={".html":"text/html; charset=utf-8",".css":"text/css; charset=utf-8",".js":"text/javascript; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".json":"application/json; charset=utf-8",".svg":"image/svg+xml"};
 const pool=process.env.DATABASE_URL?new Pool({connectionString:process.env.DATABASE_URL,max:5,connectionTimeoutMillis:5000,idleTimeoutMillis:30000,ssl:process.env.PGSSLMODE==="require"?{rejectUnauthorized:false}:undefined}):null;
