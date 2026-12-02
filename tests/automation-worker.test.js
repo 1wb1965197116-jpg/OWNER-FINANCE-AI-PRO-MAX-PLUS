@@ -695,6 +695,6 @@ test("document-to-property comparison leaves blank or ambiguous fields un-compar
 test("document-to-property comparison UI keeps mismatches in owner review and does not auto-update deal data",()=>{
  const app=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8"),html=fs.readFileSync(path.join(__dirname,"..","index.html"),"utf8");
  assert.match(app,/compareDocumentsToProperty/);assert.match(app,/propertyRecordComparison/);
- assert.match(app,/addPropertyMismatchesToQueue/);assert.match(app,/No property values/);
+ assert.match(app,/addPropertyMismatchesToQueue/);assert.match(app,/owner review status/);
  assert.match(html,/comparePropertyRecordDetails/);assert.match(html,/addPropertyMismatchesToQueue/);
 });
