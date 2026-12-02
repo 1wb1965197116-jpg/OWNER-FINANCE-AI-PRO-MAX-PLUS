@@ -20,7 +20,7 @@
  function localValue(key){try{const raw=localStorage.getItem(key);return raw===null?null:JSON.parse(raw)}catch{return null}}
  function readBaseline(){try{return JSON.parse(localStorage.getItem(BASELINE_KEY)||"{}")}catch{return {}}}
  function writeBaseline(v){try{localStorage.setItem(BASELINE_KEY,JSON.stringify(v))}catch{}}
- function hash(v){const s=safe(v);let a=0x811c9dc5,b=0x9e3779b9;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,0x01000193);b=Math.imul(b^c,0x85ebca6b)}return (a>>>0).toString(16)+":"+(b>>>0).toString(16)}
+ function hash(v){const s=safe(v) ?? "undefined";let a=0x811c9dc5,b=0x9e3779b9;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,0x01000193);b=Math.imul(b^c,0x85ebca6b)}return (a>>>0).toString(16)+":"+(b>>>0).toString(16)}
  function fieldHashes(v){const out={};for(const k of Object.keys(v||{}))out[k]=hash(v[k]);return out}
  function getId(x){return x&&x.id!==undefined?String(x.id):null}
  function dealTitle(x){return x?.address||x?.propertyAddress||x?.name||("Record "+getId(x))}

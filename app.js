@@ -1198,7 +1198,7 @@ function autoCloudAvailable(){const panel=document.getElementById("cloudSyncCont
 const AUTO_SYNC_BASELINE_KEY="__ofpmplus_sync_baseline_v1";
 function readAutoSyncBaseline(){try{return JSON.parse(localStorage.getItem(AUTO_SYNC_BASELINE_KEY)||"{}")}catch{return {}}}
 function writeAutoSyncBaseline(value){try{localStorage.setItem(AUTO_SYNC_BASELINE_KEY,JSON.stringify(value))}catch(e){console.warn("Could not save device sync baseline.",e)}}
-function syncValueHash(value){const s=JSON.stringify(value);let h1=0x811c9dc5,h2=0x9e3779b9;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,0x01000193);h2=Math.imul(h2^c,0x85ebca6b)}return (h1>>>0).toString(16)+":"+(h2>>>0).toString(16)}
+function syncValueHash(value){const s=JSON.stringify(value) ?? "undefined";let h1=0x811c9dc5,h2=0x9e3779b9;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,0x01000193);h2=Math.imul(h2^c,0x85ebca6b)}return (h1>>>0).toString(16)+":"+(h2>>>0).toString(16)}
 function syncFieldHashes(value){const out={};for(const key of Object.keys(value||{}))out[key]=syncValueHash(value[key]);return out}
 function syncRecordHashes(value){const out={};if(Array.isArray(value))for(const record of value){if(record&&record.id!==undefined)out[String(record.id)]={fields:syncFieldHashes(record)}}return out}
 async function flushAutoCloud(){
