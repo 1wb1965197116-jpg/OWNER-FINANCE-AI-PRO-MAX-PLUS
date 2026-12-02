@@ -7,6 +7,12 @@
   const status=STATUSES.includes(raw.status)?raw.status:"open";
   return {status,sourceName:String(raw.sourceName||"").slice(0,180),sourceUrl:String(raw.sourceUrl||"").slice(0,1000),checkedAt:String(raw.checkedAt||"").slice(0,40),notes:String(raw.notes||"").slice(0,3000),documentReferences:(Array.isArray(raw.documentReferences)?raw.documentReferences:[]).slice(0,12).map(x=>({id:String(x.id||"").slice(0,128),dealId:String(x.dealId||"").slice(0,128),category:String(x.category||"").slice(0,60),sellerLeadId:String(x.sellerLeadId||"").slice(0,128),qualificationItemKey:String(x.qualificationItemKey||"").slice(0,100),fileName:String(x.fileName||"").slice(0,180),storage:String(x.storage||"").slice(0,20),addedAt:String(x.addedAt||"").slice(0,40),aiReviewAt:String(x.aiReviewAt||"").slice(0,40),aiSummary:String(x.aiSummary||"").slice(0,700)})).filter(x=>x.id)};
  }
+ function suggestDiligenceItem(groups,category,documentType=""){
+ const keys={title:"0-1",tax:"2-0",insurance:"2-1",lease:"2-3",inspection:"1-0",zoning:"1-3",environmental:"1-4",financing:"3-2",closing:"3-5"};
+ let key=keys[String(category||"").toLowerCase().trim()]||"";
+ if(!key){const type=String(documentType||"").toLowerCase();const rules=[[/title|deed/,"0-1"],[/lien|mortgage/,"0-2"],[/tax/,"2-0"],[/insurance/,"2-1"],[/lease|rent roll/,"2-3"],[/inspection|condition/,"1-0"],[/zoning/,"1-3"],[/permit|code/,"1-2"],[/environment|flood/,"1-4"],[/financ/,"3-2"],[/closing/,"3-5"]];key=rules.find(x=>x[0].test(type))?.[1]||"";}
+ if(!key)return null;const [gi,ii]=key.split("-").map(Number),g=groups?.[gi],label=g?.[1]?.[ii];return label?{key,label,group:g[0],reason:"Suggested from document category/type; owner confirmation required."}:null;
+}
  function summarize(groups,records={}){
   const rows=[];let counts={open:0,requested:0,received:0,owner_reviewed:0,issue:0,not_applicable:0};
   (Array.isArray(groups)?groups:[]).forEach((g,gi)=>(Array.isArray(g[1])?g[1]:[]).forEach((label,i)=>{
@@ -60,7 +66,7 @@
   const fields=Array.isArray(raw.extractedFields)?raw.extractedFields.slice(0,30).map(x=>({field:String(x.field||"").slice(0,100),value:String(x.value||"").slice(0,500),sourceText:String(x.sourceText||"").slice(0,500),confidence:["high","medium","low","unclear"].includes(x.confidence)?x.confidence:"unclear"})).filter(x=>x.field||x.value):[];
   return {summary:String(raw.summary||"").slice(0,1600),documentType:String(raw.documentType||"").slice(0,100),extractedFields:fields,dates:arr(raw.dates,20),amounts:arr(raw.amounts,20),parcelIdentifiers:arr(raw.parcelIdentifiers,12),parties:arr(raw.parties,12),propertyReferences:arr(raw.propertyReferences,12),terms:arr(raw.terms,20),possibleInconsistencies:arr(raw.possibleInconsistencies,20),missingInformation:arr(raw.missingInformation,20),ownerQuestions:arr(raw.ownerQuestions,20),limitations:arr(raw.limitations,12),reviewedAt:String(raw.reviewedAt||"").slice(0,40),model:String(raw.model||"").slice(0,80),status:"ai_read_unverified"};
  }
- const api={STATUSES,LABELS,normalizeRecord,normalizeMarketResearch,normalizePropertyDocumentReview,attachEvidenceReference,attachPropertyEvidenceReference,summarize,buildReport};
+ const api={STATUSES,LABELS,normalizeRecord,normalizeMarketResearch,normalizePropertyDocumentReview,suggestDiligenceItem,attachEvidenceReference,attachPropertyEvidenceReference,summarize,buildReport};
  if(typeof module!=="undefined"&&module.exports)module.exports=api;
  if(root)root.OwnerFinanceDiligence=api;
 })(typeof window!=="undefined"?window:globalThis);
