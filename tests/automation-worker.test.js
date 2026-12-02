@@ -333,3 +333,19 @@ test("acquisition opportunity engine keeps unknown financial facts visible and r
  const result=engine.analyzeOpportunity({id:"d4",sellerLeadId:"s4",address:"3 Cedar St",autoUnderwriting:{status:"partial"}},[{id:"s4",aiScreening:{qualificationChecklist:[{status:"verified",verifiedBy:"owner"}]}}],risk);
  assert.ok(result.unknown.some(x=>/Property inputs missing/.test(x)));assert.match(result.interpretation,/Owner approval is required/);assert.equal(result.sellerStatus,"linked");
 });
+
+test("acquisition sourcing builds three targeted search categories with user market and filters",()=>{
+ const {buildAcquisitionSweepQueries}=require("../acquisition-sourcing");
+ const q=buildAcquisitionSweepQueries({location:"Jackson, NJ",propertyType:"5+ unit apartment",strategy:"Owner financing",minPrice:"500000",maxPrice:"1000000"});
+ assert.equal(q.length,3);assert.ok(q.every(x=>x.query.includes("Jackson, NJ")));assert.ok(q[0].query.includes("5+ unit apartment"));assert.ok(q[0].query.includes("$500000"));assert.match(q[1].query,/owner financing|owner carry/i);
+});
+test("acquisition sourcing normalizes and deduplicates URLs without upgrading research to verified leads",()=>{
+ const {normalizeAcquisitionResults}=require("../acquisition-sourcing");
+ const rows=normalizeAcquisitionResults([{category:"Listings",results:[{title:"A",url:"https://example.com/property?utm_source=test",description:"lead"},{title:"Duplicate",url:"https://example.com/property"}]},{category:"Seller finance",results:[{title:"B",url:"https://seller.example/listing#details"}]}],"2026-12-02T00:00:00.000Z");
+ assert.equal(rows.length,2);assert.ok(rows.every(x=>x.verificationStatus==="unverified"));assert.equal(rows[0].url,"https://example.com/property");
+});
+test("acquisition sourcing ignores malformed and non-http result URLs",()=>{
+ const {normalizeAcquisitionResults}=require("../acquisition-sourcing");
+ const rows=normalizeAcquisitionResults([{category:"x",results:[{url:"javascript:alert(1)"},{url:"not-a-url"},{url:"https://valid.example/a"}]}]);
+ assert.equal(rows.length,1);assert.equal(rows[0].url,"https://valid.example/a");
+});
