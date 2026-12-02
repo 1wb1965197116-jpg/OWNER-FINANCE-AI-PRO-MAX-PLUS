@@ -102,6 +102,30 @@ function buildSellerScreeningPrompt(s) {
   });
 }
 
+function buildSellerDealLinkage(seller,deal){
+ if(!seller||!deal?.sellerLeadId||String(seller.id)!==String(deal.sellerLeadId))return {status:"unlinked",sellerLeadId:String(deal?.sellerLeadId||""),warning:"Seller lead could not be uniquely matched. Seller statements and evidence must not be attached to this property until the owner resolves the link."};
+ const checklist=Array.isArray(seller.aiScreening?.qualificationChecklist)?seller.aiScreening.qualificationChecklist:[];
+ const verified=checklist.filter(x=>x?.status==="verified"&&x?.verifiedBy==="owner").length;
+ const evidence=checklist.reduce((n,x)=>n+(Array.isArray(x?.evidence)?x.evidence.length:0),0);
+ const mismatches=[];
+ const compare=(sellerValue,dealValue,label)=>{const a=String(sellerValue??"").trim(),b=String(dealValue??"").trim();if(a&&b&&a.toLowerCase()!==b.toLowerCase())mismatches.push(label+" differs between seller lead and property record; owner review required.");};
+ compare(seller.address,deal.address,"Property address");
+ compare(seller.price,deal.asking,"Asking price");
+ return {
+  status:"linked",sellerLeadId:String(seller.id),sellerName:String(seller.name||""),sellerContactOnFile:Boolean(seller.phone||seller.email),
+  contactPermission:String(seller.permission||"Not recorded"),preferredContact:String(seller.contact||"Not recorded"),
+  sellerReportedAddress:String(seller.address||""),propertyAddress:String(deal.address||""),
+  sellerReportedPrice:String(seller.price||""),propertyAskingPrice:String(deal.asking||""),
+  sellerFinancingInterest:String(seller.finance||"Not recorded"),sellerSituation:String(seller.situation||"Not recorded"),
+  screeningStatus:String(seller.aiScreening?.status||"not screened"),screeningPriority:String(seller.aiScreening?.priority||"unknown"),
+  screeningCompletedAt:String(seller.aiScreening?.completedAt||""),ownerAttestedChecklistItems:verified,
+  checklistItemsNeedingReview:Math.max(0,checklist.length-verified),attachedEvidenceItems:evidence,
+  evidenceReviewPending:checklist.reduce((n,x)=>n+(Array.isArray(x?.evidence)?x.evidence.filter(e=>!e?.aiReview).length:0),0),
+  ownerReviewWarnings:mismatches,
+  interpretation:"Seller details are seller-reported unless separately supported. Owner checklist checks are attestations, not independent verification. Evidence attachments are not proof of title, ownership, liens, authority, condition, rent, or financing. Contact permission on file does not authorize this system to contact the seller."
+ };
+}
+
 function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = console }) {
   let stopped = false;
   let busy = false;
@@ -254,30 +278,6 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
   }
 
   
-function buildSellerDealLinkage(seller,deal){
- if(!seller||!deal?.sellerLeadId||String(seller.id)!==String(deal.sellerLeadId))return {status:"unlinked",sellerLeadId:String(deal?.sellerLeadId||""),warning:"Seller lead could not be uniquely matched. Seller statements and evidence must not be attached to this property until the owner resolves the link."};
- const checklist=Array.isArray(seller.aiScreening?.qualificationChecklist)?seller.aiScreening.qualificationChecklist:[];
- const verified=checklist.filter(x=>x?.status==="verified"&&x?.verifiedBy==="owner").length;
- const evidence=checklist.reduce((n,x)=>n+(Array.isArray(x?.evidence)?x.evidence.length:0),0);
- const mismatches=[];
- const compare=(sellerValue,dealValue,label)=>{const a=String(sellerValue??"").trim(),b=String(dealValue??"").trim();if(a&&b&&a.toLowerCase()!==b.toLowerCase())mismatches.push(label+" differs between seller lead and property record; owner review required.");};
- compare(seller.address,deal.address,"Property address");
- compare(seller.price,deal.asking,"Asking price");
- return {
-  status:"linked",sellerLeadId:String(seller.id),sellerName:String(seller.name||""),sellerContactOnFile:Boolean(seller.phone||seller.email),
-  contactPermission:String(seller.permission||"Not recorded"),preferredContact:String(seller.contact||"Not recorded"),
-  sellerReportedAddress:String(seller.address||""),propertyAddress:String(deal.address||""),
-  sellerReportedPrice:String(seller.price||""),propertyAskingPrice:String(deal.asking||""),
-  sellerFinancingInterest:String(seller.finance||"Not recorded"),sellerSituation:String(seller.situation||"Not recorded"),
-  screeningStatus:String(seller.aiScreening?.status||"not screened"),screeningPriority:String(seller.aiScreening?.priority||"unknown"),
-  screeningCompletedAt:String(seller.aiScreening?.completedAt||""),ownerAttestedChecklistItems:verified,
-  checklistItemsNeedingReview:Math.max(0,checklist.length-verified),attachedEvidenceItems:evidence,
-  evidenceReviewPending:checklist.reduce((n,x)=>n+(Array.isArray(x?.evidence)?x.evidence.filter(e=>!e?.aiReview).length:0),0),
-  ownerReviewWarnings:mismatches,
-  interpretation:"Seller details are seller-reported unless separately supported. Owner checklist checks are attestations, not independent verification. Evidence attachments are not proof of title, ownership, liens, authority, condition, rent, or financing. Contact permission on file does not authorize this system to contact the seller."
- };
-}
-
 function sellerContext(seller) {
     if (!seller) return null;
     const items = Array.isArray(seller.aiScreening?.qualificationChecklist) ? seller.aiScreening.qualificationChecklist : [];
