@@ -44,7 +44,13 @@
   const dscr=operating!==null&&rent!==null&&monthlyDebtService>0?(rent-operating)/monthlyDebtService:null;
   let payoff=null;
   if(principal===0)payoff=0;
-  else if(principal!==null&&rate!==null&&months!==null&&hold!==null)payoff=balance(principal,rate,months,hold);
+  else if(principal!==null&&rate!==null&&months!==null&&hold!==null){
+   if(balloon!==null&&balloon<hold){
+    missingInputs.push("Balloon matures before planned exit; enter a documented refinance or payoff plan");
+   }else{
+    payoff=balance(principal,rate,months,balloon!==null&&balloon===hold?balloon:hold);
+   }
+  }
   if(principal>0&&payoff===null)missingInputs.push("Loan terms and holding period to estimate exit payoff");
   const saleCosts=resale!==null&&sellPct!==null?resale*sellPct/100:null;
   const exitNet=resale!==null&&saleCosts!==null&&payoff!==null&&cashToClose!==null?resale-saleCosts-payoff-cashToClose:null;
