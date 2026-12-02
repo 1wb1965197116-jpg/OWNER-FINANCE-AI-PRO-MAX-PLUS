@@ -1,7 +1,7 @@
 "use strict";
 (() => {
  const KEY="ofpmplus_weekly_production_v1";
- const TARGETS=[25,30,40,50,60,70,80,90,100];
+ const TARGETS=[200,250,300,400,500,750,1000,1500,2000];
  const $=id=>document.getElementById(id);
  const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||"null")??fallback}catch{return fallback}};
  const saved=read(KEY,{});
