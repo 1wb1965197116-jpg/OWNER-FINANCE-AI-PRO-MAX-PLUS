@@ -8,7 +8,7 @@
  const safe=(v)=>{try{return JSON.stringify(v)}catch{return String(v)}};
  const equal=(a,b)=>safe(a)===safe(b);
  const esc=(s)=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
- const short=(v)=>{let s=typeof v==="string"?v:safe(v);if(s===undefined)s="undefined";return s.length>500?s.slice(0,500)+"…":s};
+ const short=(v)=>{let s=typeof v==="string"?v:safe(v);if(s===undefined)s="undefined";return s};
  function api(url){return fetch(url,{credentials:"same-origin",headers:{"Content-Type":"application/json"}}).then(async r=>{let d={};try{d=await r.json()}catch{}if(!r.ok)throw Error(d.error||"Cloud request failed");return d})}
  function ensureUI(){
   const root=document.getElementById("cloudSyncControls");if(!root)return false;

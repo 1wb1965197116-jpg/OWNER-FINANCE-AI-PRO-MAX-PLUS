@@ -798,7 +798,7 @@ async function screenSellerLead(id,button){
  saveStore(CRMKEY,sellerLeads);renderSellerCRM();
  if(s.aiScreening?.status==="completed"&&s.convertedDealId){
   const linked=deals.find(x=>x.id===s.convertedDealId);
-  if(linked)autoUnderwritingQueue=autoUnderwritingQueue.then(()=>{if(linked.autoUnderwriting?.status==="complete"&&linked.autoUnderwriting?.sellerQualificationContext?.screeningCompletedAt!==s.aiScreening.completedAt)queueAutoUnderwriting(linked,true)});
+  if(linked&&linked.autoUnderwriting?.status==="complete"&&linked.autoUnderwriting?.sellerQualificationContext?.screeningCompletedAt!==s.aiScreening.completedAt)queueAutoUnderwriting(linked,true);
  }
 }
 function parseSellerQualificationChecklist(review,previous=[]){
