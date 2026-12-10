@@ -996,6 +996,7 @@ function queueAutoSellerScreen(s){
  });
 }
 function renderSellerCRM(){
+ if(typeof refreshOutreach === "function") refreshOutreach();
  const q=document.getElementById("sellerQueue"),sel=document.getElementById("sellerLogSelect");if(!q||!sel)return;
  const old=sel.value;sel.innerHTML='<option value="">Select seller</option>'+sellerLeads.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+' — '+esc(s.address)+'</option>').join("");if(sellerLeads.some(s=>s.id===old))sel.value=old;
  const statusFilter=document.getElementById("sellerQueueStage")?.value||"",sourceFilter=(document.getElementById("sellerQueueSource")?.value||"").toLowerCase(),query=(document.getElementById("sellerQueueSearch")?.value||"").trim().toLowerCase();
@@ -1652,3 +1653,17 @@ refreshImportedSellerLeads();
  const panel=$("cloudSyncControls");
  if(panel){const observer=new MutationObserver(()=>{if(!panel.classList.contains("hidden"))refreshCloudBackups()});observer.observe(panel,{attributes:true,attributeFilter:["class"]})}
 })();
+
+// All outreach is explicit, server gated and never retried automatically.
+async function refreshOutreach(){
+ const status=document.getElementById('outreachStatus'),sel=document.getElementById('outreachSeller');if(!status||!sel)return;
+ const old=sel.value;sel.innerHTML='<option value="">Select seller</option>'+sellerLeads.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name||'Seller')+' — '+esc(s.phone||'no phone')+'</option>').join('');sel.value=old;
+ let connected=false;try{const [st,data]=await Promise.all([cloudApi('/api/outreach/status'),cloudApi('/api/outreach/data')]);connected=st.connected;status.textContent='Text: '+st.sms+' · Calling: '+st.voice;const c=data.contacts?.[sel.value];document.getElementById('outreachZone').value=c?.timeZone||'';document.getElementById('outreachOptOut').checked=c?.optOut||false;document.getElementById('outreachSmsConsent').checked=c?.smsConsent||false;document.getElementById('outreachVoiceConsent').checked=c?.voiceConsent||false;document.getElementById('outreachHistory').innerHTML=(data.history||[]).map(x=>'<div class="crm-card"><b>'+esc(x.channel)+' to '+esc(x.to)+'</b><small>'+esc(x.at)+' · '+esc(x.status)+'</small><p>'+esc(x.content)+'</p></div>').join('')||'No outreach recorded.';}catch{status.textContent='Text: not connected · Calling: not connected (sign in and enable secure storage to check)'}
+ document.getElementById('outreachText').disabled=!connected;document.getElementById('outreachCall').disabled=!connected;
+}
+document.getElementById('outreachSeller').onchange=refreshOutreach;
+document.getElementById('outreachSave').onclick=async()=>{const id=document.getElementById('outreachSeller').value,s=sellerLeads.find(x=>x.id===id);if(!s)return alert('Select a seller.');try{await cloudApi('/api/outreach/contact',{method:'POST',body:JSON.stringify({id,phone:s.phone,timeZone:document.getElementById('outreachZone').value.trim(),optOut:document.getElementById('outreachOptOut').checked,smsConsent:document.getElementById('outreachSmsConsent').checked,voiceConsent:document.getElementById('outreachVoiceConsent').checked})});await refreshOutreach();alert('Safeguards saved.')}catch(e){alert(e.message)}};
+document.getElementById('outreachAddDnc').onclick=async()=>{try{await cloudApi('/api/outreach/dnc',{method:'POST',body:JSON.stringify({phone:document.getElementById('outreachDnc').value})});alert('Number added to do-not-call list.')}catch(e){alert(e.message)}};
+async function sendOutreach(channel){const id=document.getElementById('outreachSeller').value,content=document.getElementById('outreachContent').value;if(!id||!content.trim())return alert('Choose a seller and enter a message.');if(!confirm('Send this '+(channel==='sms'?'text':'scripted voice call')+' to the selected seller? Charges may apply.'))return;document.getElementById('outreachText').disabled=true;document.getElementById('outreachCall').disabled=true;try{const r=await cloudApi('/api/outreach/send',{method:'POST',body:JSON.stringify({id,channel,content})});alert(r.status)}catch(e){alert(e.message+' Check history before retrying.')}finally{await refreshOutreach()}}
+document.getElementById('outreachText').onclick=()=>sendOutreach('sms');document.getElementById('outreachCall').onclick=()=>sendOutreach('voice');
+refreshOutreach();
