@@ -691,6 +691,16 @@ const server=http.createServer(async(req,res)=>{
  if(url.startsWith("/api/outreach/"))return handleOutreach(req,res,url);
  if(url.startsWith("/api/auth/"))return handleAuth(req,res,url);
  if(url.startsWith("/api/workspace/"))return handleWorkspace(req,res,url);
+ if(req.method==="POST"&&url==="/api/talk/answer"){
+  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+  if(!rateLimit(req))return json(res,429,{error:"Talk request limit reached. Wait 15 minutes."});
+  try{
+   const body=await readBody(req,20000),prompt=String(body.prompt||"").trim();
+   if(!prompt||prompt.length>12000)return json(res,400,{error:"Question must be under 12,000 characters."});
+   const result=await require("./gemini-talk").answerTalk(prompt,process.env.GEMINI_API_KEY);
+   return json(res,result.status,result.answer?{answer:result.answer}:{error:result.error});
+  }catch{return json(res,502,{error:"Gemini could not answer. Check your connection and try again."})}
+ }
  if(req.method==="POST"&&url==="/api/ai/analyze"){
   if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
   if(!rateLimit(req))return json(res,429,{error:"AI request limit reached. Wait 15 minutes and try again."});
@@ -830,7 +840,7 @@ if(req.method==="POST"&&url==="/api/research/search"){
    const vendorFile=rel.endsWith("pdf.worker.mjs")?"pdf.worker.mjs":"pdf.mjs",vendorPath=path.join(ROOT,"node_modules","pdfjs-dist","build",vendorFile);
    return fs.readFile(vendorPath,(err,data)=>{if(err)return send(res,404,"PDF renderer unavailable","text/plain; charset=utf-8");send(res,200,data,"text/javascript; charset=utf-8",{"Cache-Control":"public, max-age=3600"})});
   }
-  const target=path.resolve(ROOT,rel);if(!new Set(["index.html","styles.css","app.js","voice-control.js","deal-execution-engine.js","daily-closing-target.js","production-target.js","due-diligence-engine.js","verification-queue-engine.js","parcel-match-engine.js","delete-review.js","agents.js","buyer-matching.js","cash-flipper-intel.js","lead-lists.js","property-intel.js","fee-commission.html","fee-commission.js","buyer-portal.html","buyer-portal.js","anvil-ui.js","delegated-authorization.js","make-money-first.js","seller-proposal-builder.js","financing-ui.js","deal-negotiation-engine.js","cloud-sync-review.js","financing-engine.js","deal-risk-engine.js","acquisition-opportunity-engine.js","acquisition-sourcing.js"]).has(rel))return send(res,404,"Not found","text/plain; charset=utf-8");if(!target.startsWith(ROOT+path.sep)&&target!==ROOT)return send(res,403,"Forbidden","text/plain");fs.readFile(target,(err,data)=>{if(err)return send(res,404,"Not found","text/plain; charset=utf-8");send(res,200,data,MIME[path.extname(target)]||"application/octet-stream")});
+  const target=path.resolve(ROOT,rel);if(!new Set(["index.html","styles.css","app.js","voice-control.js","talk-mode.js","deal-execution-engine.js","daily-closing-target.js","production-target.js","due-diligence-engine.js","verification-queue-engine.js","parcel-match-engine.js","delete-review.js","agents.js","buyer-matching.js","cash-flipper-intel.js","lead-lists.js","property-intel.js","fee-commission.html","fee-commission.js","buyer-portal.html","buyer-portal.js","anvil-ui.js","delegated-authorization.js","make-money-first.js","seller-proposal-builder.js","financing-ui.js","deal-negotiation-engine.js","cloud-sync-review.js","financing-engine.js","deal-risk-engine.js","acquisition-opportunity-engine.js","acquisition-sourcing.js"]).has(rel))return send(res,404,"Not found","text/plain; charset=utf-8");if(!target.startsWith(ROOT+path.sep)&&target!==ROOT)return send(res,403,"Forbidden","text/plain");fs.readFile(target,(err,data)=>{if(err)return send(res,404,"Not found","text/plain; charset=utf-8");send(res,200,data,MIME[path.extname(target)]||"application/octet-stream")});
 });
 const readinessTimer=setInterval(()=>verifyDatabaseRole().catch(()=>{}),60000);
 readinessTimer.unref?.();
