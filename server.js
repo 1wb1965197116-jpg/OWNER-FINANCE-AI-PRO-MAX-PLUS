@@ -581,7 +581,7 @@ async function handleISpeedWebhook(req,res){
    const u=await c.query("SELECT id FROM app_users WHERE account_status='active' ORDER BY created_at ASC LIMIT 1");
    if(!u.rowCount)throw new Error("Owner account not found.");
    await setUser(c,u.rows[0].id);
-   await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["lead-intake:"+u.rows[0].id]);
+   await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["workspace:"+u.rows[0].id]);
    const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' AND client_record_id=$2 LIMIT 1",[u.rows[0].id,clientId]);
    let leads=[];
    if(q.rowCount){const row=q.rows[0];leads=decryptWorkspace({nonce:row.nonce,auth_tag:row.auth_tag,ciphertext:row.ciphertext})||[]}
