@@ -16,4 +16,5 @@ function check({env=process.env,contact,dnc=[],channel,content,now=new Date()}){
 }
 function xml(s){return s.replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&apos;'}[c]))}
 function twilio(env=process.env,transport=fetch){return {async send({channel,to,content}){if(!configured(env))throw Error('Texting and calling are not connected.');const p=new URLSearchParams({From:env.TWILIO_FROM_NUMBER,To:to});if(channel==='sms')p.set('Body',content);else if(channel==='voice')p.set('Twiml','<Response><Say>'+xml(content)+'</Say></Response>');else throw Error('Invalid channel.');const r=await transport('https://api.twilio.com/2010-04-01/Accounts/'+encodeURIComponent(env.TWILIO_ACCOUNT_SID)+'/'+(channel==='sms'?'Messages':'Calls')+'.json',{method:'POST',headers:{Authorization:'Basic '+Buffer.from(env.TWILIO_ACCOUNT_SID+':'+env.TWILIO_AUTH_TOKEN).toString('base64'),'Content-Type':'application/x-www-form-urlencoded'},body:p.toString(),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Provider did not confirm acceptance.');const data=await r.json();if(!data.sid)throw Error('Provider did not confirm acceptance.');return {id:data.sid,status:data.status||'accepted'};}}}
-module.exports={configured,number,check,twilio};
+const defaultCopyPhone='+18483665777';
+module.exports={configured,number,check,twilio,defaultCopyPhone};
