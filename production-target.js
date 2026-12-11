@@ -20,17 +20,17 @@
  function render(){
   const goal=TARGETS[Math.max(0,Math.min(8,Number(target.value)||0))],done=Math.max(0,Number(closed.value)||0);
   const conversion=Math.max(.1,Math.min(100,Number(rate.value)||1)),leadCount=Math.max(0,Number(leads.value)||0);
-  const pct=Math.round(done/goal*100),needed=Math.ceil(goal/(conversion/100)),gap=Math.max(0,needed-leadCount);
+  const daily=window.OwnerFinanceTarget.daily(),uncapped=daily==="Unlimited",pct=Math.round(done/goal*100),needed=uncapped?null:Math.ceil(daily*5/(conversion/100)),gap=uncapped?null:Math.max(0,needed-leadCount);
   const plan=window.OwnerFinanceTarget.plan(goal,funnelValues()); $("targetReplies").textContent=estimate(plan.estimatedReplies); $("targetConversations").textContent=estimate(plan.estimatedConversations); $("targetContracts").textContent=estimate(plan.estimatedContracts); $("targetGap").textContent=estimate(plan.estimatedGoalGap); targetValue.textContent=goal+" deals / week";
   $("weeklyDealProgressText").textContent=done+" / "+goal+" · "+pct+"%";
   $("weeklyDealProgressBar").style.width=Math.min(100,pct)+"%";
   $("weeklyDealsRemaining").textContent=String(Math.max(0,goal-done));
   $("weeklyDealsPerDay").textContent=(goal/5).toFixed(1).replace(/\.0$/,"");
   $("weeklyDealsPerCalendarDay").textContent=(goal/7).toFixed(1);
-  $("weeklyLeadsNeeded").textContent=needed.toLocaleString("en-US");
-  $("weeklyLeadGap").textContent=gap.toLocaleString("en-US");
-  $("weeklyLeadsPerDay").textContent=Math.ceil(needed/5).toLocaleString("en-US");
-  $("productionTargetStatus").textContent=done>=goal?"Weekly closing target reached. Confirm closings in the pipeline records too.":"Planning pace: "+(goal/5).toFixed(1)+" closings per workday. Lead volume uses your "+conversion+"% estimated conversion rate.";
+  $("weeklyLeadsNeeded").textContent=uncapped?"Uncapped":needed.toLocaleString("en-US");
+  $("weeklyLeadGap").textContent=uncapped?"Uncapped":gap.toLocaleString("en-US");
+  $("weeklyLeadsPerDay").textContent=uncapped?"Uncapped":Math.ceil(needed/5).toLocaleString("en-US");
+  $("productionTargetStatus").textContent=done>=goal?"Weekly closing target reached. Confirm closings in the pipeline records too.":"Daily planning pace: "+(uncapped?"Unlimited":daily)+" closings per workday. Lead volume uses your "+conversion+"% estimated conversion rate. Weekly target is separate.";
   window.OwnerFinanceTarget.setLive(goal,plan.assumptions); try{localStorage.setItem(KEY,JSON.stringify({target:goal,closed:done,rate:conversion,leads:leadCount,funnel:plan.assumptions,updatedAt:new Date().toISOString()}))}catch{ $("productionTargetStatus").textContent+=" Could not save target on this device; it may not persist after reload." } window.dispatchEvent(new Event("ofpm:target-updated"));
  }
  function startOfWeek(d){const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));x.setHours(0,0,0,0);return x}
@@ -131,6 +131,8 @@
    if(note)note.textContent=error.message||"Cloud snapshot could not be loaded.";
   }finally{if(button)button.disabled=false}
  }
+ const dailySlider=$("dailyTargetSlider"),dailyChoice=$("dailyTargetChoice"),dailyOptions=window.OwnerFinanceTarget.DAILY_TARGETS;
+ if(dailySlider&&dailyChoice){const setDaily=()=>{const value=dailyOptions[Math.max(0,Math.min(6,Number(dailySlider.value)||0))];dailyChoice.textContent=value==="Unlimited"?"Unlimited":value+" deals / day";dailySlider.setAttribute?.("aria-valuetext",String(value));try{localStorage.setItem(window.OwnerFinanceTarget.DAILY_KEY,String(value))}catch{dailyChoice.textContent+=" (not saved)"}render()};dailySlider.value=String(Math.max(0,dailyOptions.indexOf(window.OwnerFinanceTarget.daily())));dailyChoice.textContent=window.OwnerFinanceTarget.daily()==="Unlimited"?"Unlimited":window.OwnerFinanceTarget.daily()+" deals / day";dailySlider.addEventListener("input",setDaily)}
  [target,closed,rate,leads,...Object.values(fields)].forEach(el=>el.addEventListener("input",render));
  $("refreshProductionPipeline")?.addEventListener("click",renderLocalPipeline);
  $("refreshCloudPipeline")?.addEventListener("click",loadCloudPipeline);
