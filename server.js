@@ -5,6 +5,7 @@ const path=require("node:path");
 const crypto=require("node:crypto");
 const {BUYER_KEY,saveMerged}=require("./buyer-cloud-merge");
 const {normalizeIncomingLead,isDuplicateLead}=require("./lead-ingest");
+const {sendLeadNotice}=require("./lead-notice");
 const {findEligibleBuyer}=require("./buyer-eligibility");
 const {parseCookies,originOkay}=require("./request-security");
 const {promisify}=require("node:util");
@@ -593,6 +594,7 @@ async function handleISpeedWebhook(req,res){
    await c.query("INSERT INTO audit_events(user_id,event_type,record_type,record_id) VALUES($1,'record_updated','user_setting',$2)",[u.rows[0].id,"ispeedtolead_webhook"]);
    return {added:true,total:leads.length};
   });
+  if(result.added){const notice=await sendLeadNotice(lead);if(!notice.sent)console.error("Lead notice failed:",notice.reason,notice.status||"")}
   return json(res,200,{ok:true,imported:result.added,duplicate:!result.added,totalSellerLeads:result.total,message:result.added?"Lead securely received. Sign in and restore cloud workspace to load it on your device.":"Duplicate lead ignored."});
  }catch(e){console.error("iSpeedToLead webhook failed:",String(e.message||"unknown").slice(0,200));return json(res,503,{error:"Lead could not be securely stored. Check database and encryption configuration."})}
 }
