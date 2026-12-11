@@ -41,7 +41,7 @@
  async function answer(text,id){
   waiting=true;show('Thinking…');const controller=new AbortController();inFlight=controller;
   try{
-   const response=await fetch('/api/talk/answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:text}),signal:controller.signal});
+   const response=await fetch('/api/talk/answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:root.OwnerFinanceTarget.context()+" User question: "+text}),signal:controller.signal});
    const data=await response.json();if(!active||id!==generation)return;
    if(!response.ok||!data.answer){finish(data.error||'Answer service unavailable.');return;}
    waiting=false;inFlight=null;speaking=true;show('Speaking answer…');

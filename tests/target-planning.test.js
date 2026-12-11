@@ -1,0 +1,5 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict');const t=require('../target-planning');
+test('slider target drives pacing and illustrative funnel',()=>{for(const n of [300,400,500]){const p=t.plan(n);assert.equal(p.weeklyTarget,n);assert.equal(p.perWorkday,n/5);assert.equal(p.perCalendarDay,n/7);assert.equal(p.illustrativeWeeklyTexts,n*2000);assert.equal(p.illustrativeWeeklyReplies,n*200);assert.equal(p.illustrativeWeeklyConversations,n*20);assert.equal(p.illustrativeWeeklyContracts,n)}});
+test('current target loaded from persisted device record',()=>{global.localStorage={getItem:()=>'{"target":400}'};assert.equal(t.current().weeklyTarget,400);assert.match(t.context(),/"weeklyTarget":400/);global.localStorage.getItem=()=>'{"target":500}';assert.equal(t.current().weeklyTarget,500);delete global.localStorage});
+test('current target tracks live changes and separate persistence failure',()=>{t.setLive(300);assert.equal(t.current().weeklyTarget,300);t.setLive(500);assert.match(t.context(),/"weeklyTarget":500/);t.clearLive()});
