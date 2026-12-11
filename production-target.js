@@ -17,7 +17,7 @@
   const goal=TARGETS[Math.max(0,Math.min(8,Number(target.value)||0))],done=Math.max(0,Number(closed.value)||0);
   const conversion=Math.max(.1,Math.min(100,Number(rate.value)||1)),leadCount=Math.max(0,Number(leads.value)||0);
   const pct=Math.round(done/goal*100),needed=Math.ceil(goal/(conversion/100)),gap=Math.max(0,needed-leadCount);
-  targetValue.textContent=goal+" deals / week";
+  const plan=window.OwnerFinanceTarget.plan(goal); $("targetTexts").textContent=fmt(plan.illustrativeWeeklyTexts); $("targetReplies").textContent=fmt(plan.illustrativeWeeklyReplies); $("targetConversations").textContent=fmt(plan.illustrativeWeeklyConversations); $("targetContracts").textContent=fmt(plan.illustrativeWeeklyContracts); targetValue.textContent=goal+" deals / week";
   $("weeklyDealProgressText").textContent=done+" / "+goal+" · "+pct+"%";
   $("weeklyDealProgressBar").style.width=Math.min(100,pct)+"%";
   $("weeklyDealsRemaining").textContent=String(Math.max(0,goal-done));
@@ -27,7 +27,7 @@
   $("weeklyLeadGap").textContent=gap.toLocaleString("en-US");
   $("weeklyLeadsPerDay").textContent=Math.ceil(needed/5).toLocaleString("en-US");
   $("productionTargetStatus").textContent=done>=goal?"Weekly closing target reached. Confirm closings in the pipeline records too.":"Planning pace: "+(goal/5).toFixed(1)+" closings per workday. Lead volume uses your "+conversion+"% estimated conversion rate.";
-  try{localStorage.setItem(KEY,JSON.stringify({target:goal,closed:done,rate:conversion,leads:leadCount,updatedAt:new Date().toISOString()}))}catch{}
+  window.OwnerFinanceTarget.setLive(goal); try{localStorage.setItem(KEY,JSON.stringify({target:goal,closed:done,rate:conversion,leads:leadCount,updatedAt:new Date().toISOString()}))}catch{ $("productionTargetStatus").textContent+=" Could not save target on this device; it may not persist after reload." } window.dispatchEvent(new Event("ofpm:target-updated"));
  }
  function startOfWeek(d){const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));x.setHours(0,0,0,0);return x}
  function closedThisWeek(deals){
@@ -130,6 +130,7 @@
  [target,closed,rate,leads].forEach(el=>el.addEventListener("input",render));
  $("refreshProductionPipeline")?.addEventListener("click",renderLocalPipeline);
  $("refreshCloudPipeline")?.addEventListener("click",loadCloudPipeline);
+ window.addEventListener("storage",event=>{if(event.key===KEY){window.OwnerFinanceTarget.clearLive();const fresh=read(KEY,{});target.value=String(Math.max(0,TARGETS.indexOf(Number(fresh.target))));closed.value=String(Math.max(0,Number(fresh.closed)||0));rate.value=String(Math.max(.1,Math.min(100,Number(fresh.rate)||1)));leads.value=String(Math.max(0,Number(fresh.leads)||0));render();}});
  window.addEventListener("focus",renderLocalPipeline);
  window.addEventListener("pageshow",renderLocalPipeline);
  render();renderLocalPipeline();
