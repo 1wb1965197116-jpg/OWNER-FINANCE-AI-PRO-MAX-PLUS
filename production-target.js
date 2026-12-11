@@ -1,14 +1,14 @@
 "use strict";
 (() => {
  const KEY="ofpmplus_weekly_production_v1";
- const TARGETS=[200,250,300,400,500,750,1000,1500,2000];
+ const TARGETS=[200,250,300,400,500,750,1000,1500,2000,"Unlimited"];
  const $=id=>document.getElementById(id);
  const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||"null")??fallback}catch{return fallback}};
  const saved=read(KEY,{});
  const target=$("weeklyDealTarget"),targetValue=$("weeklyDealTargetValue");
  const closed=$("weeklyDealsClosed"),rate=$("weeklyLeadConversion"),leads=$("weeklyLeadsReceived");
  if(!target||!closed||!rate||!leads)return;
- target.value=String(Math.max(0,TARGETS.indexOf(Number(saved.target))<0?0:TARGETS.indexOf(Number(saved.target))));
+ target.value=String(Math.max(0,TARGETS.indexOf(saved.target==="Unlimited"?"Unlimited":Number(saved.target))<0?0:TARGETS.indexOf(saved.target==="Unlimited"?"Unlimited":Number(saved.target))));
  closed.value=String(Math.max(0,Number(saved.closed)||0));
  rate.value=String(Math.max(.1,Math.min(100,Number(saved.rate)||1)));
  leads.value=String(Math.max(0,Number(saved.leads)||0));
@@ -18,19 +18,19 @@
  const estimate=n=>Number(n.toFixed(4)).toLocaleString("en-US",{maximumFractionDigits:4});
  const fmt=n=>Number(n||0).toLocaleString("en-US");
  function render(){
-  const goal=TARGETS[Math.max(0,Math.min(8,Number(target.value)||0))],done=Math.max(0,Number(closed.value)||0);
+  const goal=TARGETS[Math.max(0,Math.min(9,Number(target.value)||0))],done=Math.max(0,Number(closed.value)||0);
   const conversion=Math.max(.1,Math.min(100,Number(rate.value)||1)),leadCount=Math.max(0,Number(leads.value)||0);
-  const pct=Math.round(done/goal*100),needed=Math.ceil(goal/(conversion/100)),gap=Math.max(0,needed-leadCount);
-  const plan=window.OwnerFinanceTarget.plan(goal,funnelValues()); $("targetReplies").textContent=estimate(plan.estimatedReplies); $("targetConversations").textContent=estimate(plan.estimatedConversations); $("targetContracts").textContent=estimate(plan.estimatedContracts); $("targetGap").textContent=estimate(plan.estimatedGoalGap); targetValue.textContent=goal+" deals / week";
-  $("weeklyDealProgressText").textContent=done+" / "+goal+" · "+pct+"%";
+  const unlimited=goal==="Unlimited",pct=unlimited?0:Math.round(done/goal*100),needed=unlimited?null:Math.ceil(goal/(conversion/100)),gap=unlimited?null:Math.max(0,needed-leadCount);
+  const plan=window.OwnerFinanceTarget.plan(goal,funnelValues()); $("targetReplies").textContent=estimate(plan.estimatedReplies); $("targetConversations").textContent=estimate(plan.estimatedConversations); $("targetContracts").textContent=estimate(plan.estimatedContracts); $("targetGap").textContent=unlimited?"Uncapped":estimate(plan.estimatedGoalGap); targetValue.textContent=unlimited?"Unlimited":goal+" deals / week";
+  $("weeklyDealProgressText").textContent=unlimited?done+" completed · Unlimited target":done+" / "+goal+" · "+pct+"%";
   $("weeklyDealProgressBar").style.width=Math.min(100,pct)+"%";
-  $("weeklyDealsRemaining").textContent=String(Math.max(0,goal-done));
-  $("weeklyDealsPerDay").textContent=(goal/5).toFixed(1).replace(/\.0$/,"");
-  $("weeklyDealsPerCalendarDay").textContent=(goal/7).toFixed(1);
-  $("weeklyLeadsNeeded").textContent=needed.toLocaleString("en-US");
-  $("weeklyLeadGap").textContent=gap.toLocaleString("en-US");
-  $("weeklyLeadsPerDay").textContent=Math.ceil(needed/5).toLocaleString("en-US");
-  $("productionTargetStatus").textContent=done>=goal?"Weekly closing target reached. Confirm closings in the pipeline records too.":"Planning pace: "+(goal/5).toFixed(1)+" closings per workday. Lead volume uses your "+conversion+"% estimated conversion rate.";
+  $("weeklyDealsRemaining").textContent=unlimited?"Uncapped":String(Math.max(0,goal-done));
+  $("weeklyDealsPerDay").textContent=unlimited?"Uncapped":(goal/5).toFixed(1).replace(/\.0$/,"");
+  $("weeklyDealsPerCalendarDay").textContent=unlimited?"Uncapped":(goal/7).toFixed(1);
+  $("weeklyLeadsNeeded").textContent=unlimited?"Uncapped":needed.toLocaleString("en-US");
+  $("weeklyLeadGap").textContent=unlimited?"Uncapped":gap.toLocaleString("en-US");
+  $("weeklyLeadsPerDay").textContent=unlimited?"Uncapped":Math.ceil(needed/5).toLocaleString("en-US");
+  $("productionTargetStatus").textContent=unlimited?"Planning target is Unlimited; derived pace and lead needs are uncapped, not guaranteed.":done>=goal?"Weekly closing target reached. Confirm closings in the pipeline records too.":"Planning pace: "+(goal/5).toFixed(1)+" closings per workday. Lead volume uses your "+conversion+"% estimated conversion rate.";
   window.OwnerFinanceTarget.setLive(goal,plan.assumptions); try{localStorage.setItem(KEY,JSON.stringify({target:goal,closed:done,rate:conversion,leads:leadCount,funnel:plan.assumptions,updatedAt:new Date().toISOString()}))}catch{ $("productionTargetStatus").textContent+=" Could not save target on this device; it may not persist after reload." } window.dispatchEvent(new Event("ofpm:target-updated"));
  }
  function startOfWeek(d){const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));x.setHours(0,0,0,0);return x}
@@ -134,7 +134,7 @@
  [target,closed,rate,leads,...Object.values(fields)].forEach(el=>el.addEventListener("input",render));
  $("refreshProductionPipeline")?.addEventListener("click",renderLocalPipeline);
  $("refreshCloudPipeline")?.addEventListener("click",loadCloudPipeline);
- window.addEventListener("storage",event=>{if(event.key===KEY){window.OwnerFinanceTarget.clearLive();const fresh=read(KEY,{});target.value=String(Math.max(0,TARGETS.indexOf(Number(fresh.target))));closed.value=String(Math.max(0,Number(fresh.closed)||0));rate.value=String(Math.max(.1,Math.min(100,Number(fresh.rate)||1)));leads.value=String(Math.max(0,Number(fresh.leads)||0));loadFunnel(fresh.funnel);render();}});
+ window.addEventListener("storage",event=>{if(event.key===KEY){window.OwnerFinanceTarget.clearLive();const fresh=read(KEY,{});target.value=String(Math.max(0,TARGETS.indexOf(fresh.target==="Unlimited"?"Unlimited":Number(fresh.target))));closed.value=String(Math.max(0,Number(fresh.closed)||0));rate.value=String(Math.max(.1,Math.min(100,Number(fresh.rate)||1)));leads.value=String(Math.max(0,Number(fresh.leads)||0));loadFunnel(fresh.funnel);render();}});
  window.addEventListener("focus",renderLocalPipeline);
  window.addEventListener("pageshow",renderLocalPipeline);
  render();renderLocalPipeline();
