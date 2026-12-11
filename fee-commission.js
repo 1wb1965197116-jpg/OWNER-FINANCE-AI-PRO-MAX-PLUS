@@ -12,12 +12,13 @@
  function render(){
   const flatValue=Number(fields.flat.value); if(Number.isFinite(flatValue)&&flatValue>=0){slider.max=String(Math.max(100000,Math.ceil(flatValue/100)*100));slider.value=String(flatValue);document.getElementById("feeSliderValue").textContent=money(flatValue)}
   const t=read(), price=fields.price.value===""?NaN:Number(fields.price.value), ok=valid(t);
-  document.getElementById("feeTerms").textContent=ok?`Target estimates: ${money(t.flat)} flat below ${money(t.threshold)}; ${t.percent}% at or above ${money(t.threshold)}. Lower fees are workable and remain under consideration. These are estimates, not realized fees.`:"Enter valid non-negative terms (percentage 0–100).";
+  document.getElementById("feeTerms").textContent=ok?`Target estimates: ${money(t.flat)} flat at or below ${money(t.threshold)}; ${t.percent}% above ${money(t.threshold)}. Lower fees are workable and remain under consideration. These are estimates, not realized fees.`:"Enter valid non-negative terms (percentage 0–100).";
   const priceOk=Number.isFinite(price)&&price>=0;
+  document.getElementById("feeSliderPercent").textContent=ok&&priceOk&&price>0?(t.flat/price*100).toLocaleString("en-US",{maximumFractionDigits:2})+"% of purchase price":"Enter a purchase price to see percentage";
   document.getElementById("feeFlatResult").textContent=ok?money(t.flat):"—";
   document.getElementById("feePercentResult").textContent=ok&&priceOk?money(price*t.percent/100):"—";
-  document.getElementById("feeActive").textContent=ok&&priceOk?(price<t.threshold?"Flat fee":"Percentage"):"—";
-  const result=price<t.threshold?t.flat:price*t.percent/100; document.getElementById("feeResult").textContent=ok&&priceOk?money(result):"—"; document.getElementById("feeResultPercent").textContent=ok&&priceOk&&price>0?(result/price*100).toLocaleString("en-US",{maximumFractionDigits:2})+"%":"—";
+  document.getElementById("feeActive").textContent=ok&&priceOk?(price<=t.threshold?"Flat fee":"Percentage"):"—";
+  const result=price<=t.threshold?t.flat:price*t.percent/100; document.getElementById("feeResult").textContent=ok&&priceOk?money(result):"—"; document.getElementById("feeResultPercent").textContent=ok&&priceOk&&price>0?(result/price*100).toLocaleString("en-US",{maximumFractionDigits:2})+"%":"—";
  }
  slider.addEventListener("input",()=>{fields.flat.value=slider.value;render();try{const previous=JSON.parse(localStorage.getItem(KEY)||"null");const base=valid(previous||{})?previous:saved;localStorage.setItem(KEY,JSON.stringify({...base,flat:Number(slider.value)}));localStorage.setItem(KEY+"_target_v2","1");status.textContent="Slider selection saved on this device."}catch{status.textContent="Could not save slider selection on this device."}});
  Object.values(fields).forEach(x=>x.addEventListener("input",()=>{status.textContent="";render()}));
