@@ -85,3 +85,5 @@
 .deal-map-quick-link{display:block;width:100%;margin:0 0 16px;padding:18px 20px;border:0;border-radius:12px;background:#174da7;color:#fff;font-size:20px;font-weight:800;text-align:center;cursor:pointer;box-shadow:0 3px 10px #153e7333}.deal-map-quick-link:focus-visible{outline:4px solid #f8b534;outline-offset:3px}
 #dealMapSvg .world-country{fill:#e9eef3;stroke:#a6b5c3;stroke-width:.55}#dealMapSvg .world-state{fill:#e9eef3;stroke:#8fa1b3;stroke-width:.55}#dealMapSvg .deal-map-pin text{font-size:6px;pointer-events:none}
 .deal-map-scroll svg{min-width:0;width:100%}
+
+.deal-map-layout{display:flex;flex-direction:column}.deal-map-tally{max-height:none;overflow:visible}
