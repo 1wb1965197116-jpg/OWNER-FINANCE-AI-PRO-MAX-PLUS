@@ -1,0 +1,7 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {buildLeadNotice,sendLeadNotice}=require('../lead-notice');
+test('notice uses fixed owner mailbox and verified sender, includes lead details',()=>{const n=buildLeadNotice({name:'Test Seller',address:'123 Test Street',source:'Test'});assert.equal(n.from,'noreply@bnsownerfinance.com');assert.deepEqual(n.to,['bnsdealmachine6571@gmail.com']);assert.equal(n.reply_to,n.to[0]);assert.match(n.text,/Seller: Test Seller/);assert.match(n.text,/Property: 123 Test Street/);assert.match(n.text,/Phone: Not provided/)});
+test('sends through Resend and reports provider acceptance',async()=>{let body;const result=await sendLeadNotice({name:'Test'}, {apiKey:'fake',fetchFn:async(url,opts)=>{assert.equal(url,'https://api.resend.com/emails');body=JSON.parse(opts.body);return {ok:true}}});assert.equal(result.sent,true);assert.deepEqual(body.to,['bnsdealmachine6571@gmail.com'])});
+test('failures do not throw or expose provider response',async()=>{assert.equal((await sendLeadNotice({}, {apiKey:'',fetchFn:()=>{throw Error('unexpected')}})).reason,'not configured');assert.deepEqual(await sendLeadNotice({}, {apiKey:'fake',fetchFn:async()=>({ok:false,status:403})}),{sent:false,reason:'provider rejected request',status:403});assert.equal((await sendLeadNotice({}, {apiKey:'fake',fetchFn:async()=>{throw Error('secret')}})).reason,'provider request failed')});
