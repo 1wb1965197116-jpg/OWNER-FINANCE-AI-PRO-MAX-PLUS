@@ -5,6 +5,11 @@
  const $=id=>document.getElementById(id);
  const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key)||"null")??fallback}catch{return fallback}};
  const saved=read(KEY,{});
+ const CREW_KEY='ofpmplus_crew_plan_v1',crewSaved=read(CREW_KEY,{}),crew=$("crewChosen"),capacity=$("crewCapacity"),ratio=$("crewTargetRatio"),volume=$("crewUnlimitedVolume");
+ if(crew&&capacity&&ratio&&volume){crew.value=crewSaved.chosen||5;capacity.value=crewSaved.capacity||100;ratio.value=crewSaved.ratio||20;volume.value=crewSaved.unlimitedVolume||200;}
+ function renderCrew(){if(!crew||!capacity||!ratio||!volume)return;const number=(el,fallback,max)=>{const n=Number(el.value);return Number.isInteger(n)&&n>=1&&n<=max?n:fallback};const chosen=number(crew,5,100),cap=number(capacity,100,100000),r=number(ratio,20,10000),daily=number(volume,200,1000000),goal=window.OwnerFinanceTarget.current().perWorkday,unlimited=goal==="Uncapped",attempts=unlimited?daily:Math.ceil(goal*5),suggested=unlimited?Math.ceil(attempts/cap):Math.max(Math.ceil(goal/r),Math.ceil(attempts/cap));$("crewChosenDisplay").textContent=String(chosen);$("crewAttempts").textContent=String(attempts);$("crewSuggested").textContent=String(suggested);$("crewUnlimitedWrap").hidden=!unlimited;try{localStorage.setItem(CREW_KEY,JSON.stringify({chosen,capacity:cap,ratio:r,unlimitedVolume:daily}))}catch{}}
+ if(crew&&capacity&&ratio&&volume){for(const el of [crew,capacity,ratio,volume])el.addEventListener('input',renderCrew);window.addEventListener('ofpm:target-updated',renderCrew);}
+
  const target=$("weeklyDealTarget"),targetValue=$("weeklyDealTargetValue");
  const closed=$("weeklyDealsClosed"),rate=$("weeklyLeadConversion"),leads=$("weeklyLeadsReceived");
  if(!target||!closed||!rate||!leads)return;
