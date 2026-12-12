@@ -693,6 +693,13 @@ const server=http.createServer(async(req,res)=>{
  if(url.startsWith("/api/outreach/"))return handleOutreach(req,res,url);
  if(url.startsWith("/api/auth/"))return handleAuth(req,res,url);
  if(url.startsWith("/api/workspace/"))return handleWorkspace(req,res,url);
+ if(req.method==="POST"&&url==="/api/talk/speech"){
+  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+  try{const body=await readBody(req,8000);const result=await require("./eleven-speech").speech(body.text,process.env.ELEVENLABS_API_KEY);
+   if(result.status!==200)return json(res,result.status,{error:result.error});
+   res.writeHead(200,{"Content-Type":"audio/mpeg","Content-Length":result.audio.length,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});return res.end(result.audio);
+  }catch{return json(res,502,{error:"Voice unavailable."})}
+ }
  if(req.method==="POST"&&url==="/api/talk/answer"){
   if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
   if(!rateLimit(req))return json(res,429,{error:"Talk request limit reached. Wait 15 minutes."});
