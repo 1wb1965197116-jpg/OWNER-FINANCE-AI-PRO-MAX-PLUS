@@ -35,7 +35,7 @@
   $("weeklyLeadsNeeded").textContent=unlimited?"Uncapped":needed.toLocaleString("en-US");
   $("weeklyLeadGap").textContent=unlimited?"Uncapped":gap.toLocaleString("en-US");
   $("weeklyLeadsPerDay").textContent=unlimited?"Uncapped":Math.ceil(needed/5).toLocaleString("en-US");
-  $("productionTargetStatus").textContent=unlimited?"Planning target is Unlimited; derived pace and lead needs are uncapped, not guaranteed.":done>=goal?"Weekly closing target reached. Confirm closings in the pipeline records too.":"Planning pace: "+(goal/5).toFixed(1)+" closings per workday. Lead volume uses your "+conversion+"% estimated conversion rate.";
+  $("productionTargetStatus").textContent=unlimited?"Planning target is Unlimited; derived pace and lead needs are uncapped, not guaranteed.":done>=goal?"Weekly target reached or exceeded. More closings can count beyond the target; planning continues. Confirm closings in the pipeline records too.":"Planning pace: "+(goal/5).toFixed(1)+" closings per workday. Lead volume uses your "+conversion+"% estimated conversion rate.";
   window.OwnerFinanceTarget.setLive(goal,plan.assumptions); try{localStorage.setItem(KEY,JSON.stringify({target:goal,closed:done,rate:conversion,leads:leadCount,funnel:plan.assumptions,updatedAt:new Date().toISOString()}))}catch{ $("productionTargetStatus").textContent+=" Could not save target on this device; it may not persist after reload." } window.dispatchEvent(new Event("ofpm:target-updated"));
  }
  function startOfWeek(d){const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));x.setHours(0,0,0,0);return x}
