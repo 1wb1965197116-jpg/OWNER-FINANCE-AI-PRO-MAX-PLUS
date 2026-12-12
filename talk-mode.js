@@ -3,13 +3,16 @@
  if(!root.document)return;
  const talk=root.document.getElementById('voiceTalk'), stop=root.document.getElementById('voiceStopCurrent'), status=root.document.getElementById('voiceControlStatus');
  const Recognition=root.SpeechRecognition||root.webkitSpeechRecognition;
- let recognizer=null, active=false, generation=0, waiting=false, speaking=false, inFlight=null, timer=null, silenceCount=0, audio=null, audioUrl=null;
+ let recognizer=null, active=false, generation=0, waiting=false, speaking=false, inFlight=null, timer=null, silenceCount=0, audio=null, audioUrl=null, retryButton=null;
+ const silence='data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+ function removeRetry(){if(retryButton){retryButton.remove();retryButton=null;}}
+ function unlockAudio(){if(!audio){audio=new Audio();audio.setAttribute('playsinline','');}audio.src=silence;try{const p=audio.play();if(p&&p.catch)p.catch(()=>{});}catch{}}
  function show(message){status.textContent=message;}
  function finish(message){
   active=false;generation++;waiting=false;speaking=false;clearTimeout(timer);
   if(inFlight){inFlight.abort();inFlight=null;}
   if(recognizer){try{recognizer.abort()}catch{} recognizer=null;}
-  if(audio){audio.pause();audio=null;} if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null;}
+  removeRetry();if(audio){audio.pause();audio=null;} if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null;}
   if(root.speechSynthesis)root.speechSynthesis.cancel();
   talk.textContent='🎤 Talk';talk.setAttribute('aria-pressed','false');show(message);
  }
@@ -47,13 +50,13 @@
    if(!response.ok||!data.answer){finish(data.error||'Answer service unavailable.');return;}
    waiting=false;speaking=true;show('Speaking answer…');
    const chunks=data.answer.match(/[\s\S]{1,1000}/g)||[];let index=0;
-   const cleanup=()=>{if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null;}audio=null;};
+   const cleanup=()=>{removeRetry();if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null;}};
    const next=async()=>{
     cleanup();if(!active||id!==generation)return;
     if(index===chunks.length){inFlight=null;speaking=false;listen(id);return;}
     const part=chunks[index++];let fallbackUsed=false;
-    const fallback=()=>{if(fallbackUsed||!active||id!==generation)return;fallbackUsed=true;cleanup();show('Using device voice.');const u=new root.SpeechSynthesisUtterance(part);u.rate=.96;u.onend=next;u.onerror=()=>finish('Could not play the answer. Tap Talk to retry.');root.speechSynthesis.speak(u);};
-    try{const v=await fetch('/api/talk/speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:part}),signal:controller.signal});if(!v.ok)throw Error('unavailable');const blob=await v.blob();if(!active||id!==generation)return;audioUrl=URL.createObjectURL(blob);audio=new Audio(audioUrl);audio.onended=next;audio.onerror=fallback;await audio.play();}catch{fallback();}
+    const fallback=()=>{if(fallbackUsed||!active||id!==generation)return;fallbackUsed=true;cleanup();if(audio)audio.pause();if(!status.textContent.includes('using device voice'))show('Using device voice.');const u=new root.SpeechSynthesisUtterance(part);u.rate=.96;u.onend=next;u.onerror=()=>finish('Could not play the answer. Tap Talk to retry.');root.speechSynthesis.speak(u);};
+    try{const v=await fetch('/api/talk/speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:part}),signal:controller.signal});if(!v.ok){show('George request failed; using device voice.');fallback();return;}const blob=await v.blob();if(!active||id!==generation)return;audioUrl=URL.createObjectURL(blob);if(!audio){audio=new Audio();audio.setAttribute('playsinline','');}audio.src=audioUrl;audio.onended=next;audio.onerror=()=>{show('George audio could not play; using device voice.');fallback();};try{await audio.play();if(active&&id===generation)show('Speaking with George.');}catch(e){if(e&&e.name==='NotAllowedError'&&active&&id===generation){show('Tap Play George to allow audio.');retryButton=root.document.createElement('button');retryButton.type='button';retryButton.textContent='▶ Play George';retryButton.onclick=()=>{removeRetry();audio.play().then(()=>{if(active&&id===generation)show('Speaking with George.');}).catch(()=>{show('George playback blocked; using device voice.');fallback();});};status.insertAdjacentElement('afterend',retryButton);}else{show('George audio could not play; using device voice.');fallback();}}}catch{if(active&&id===generation){show('George request failed; using device voice.');fallback();}}
    };
    root.speechSynthesis.cancel();await next();
   }catch(error){if(active&&id===generation)finish('Answer service unavailable. Check the connection and try again.');}
@@ -62,7 +65,7 @@
   if(active){finish('Talk stopped');return;}
   if(!root.isSecureContext){show('Talk needs HTTPS and microphone permission.');return;}
   if(!Recognition||!root.speechSynthesis||!root.SpeechSynthesisUtterance){show('Talk is not supported in this browser.');return;}
-  active=true;generation++;talk.textContent='🎤 Talking';talk.setAttribute('aria-pressed','true');silenceCount=0;listen(generation);
+  unlockAudio();active=true;generation++;talk.textContent='🎤 Talking';talk.setAttribute('aria-pressed','true');silenceCount=0;listen(generation);
  });
  stop.addEventListener('click',()=>finish('Stopped'));
  root.addEventListener('pagehide',()=>finish('Talk stopped'));
