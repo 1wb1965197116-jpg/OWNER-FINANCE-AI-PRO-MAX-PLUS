@@ -3,12 +3,13 @@
  if(!root.document)return;
  const talk=root.document.getElementById('voiceTalk'), stop=root.document.getElementById('voiceStopCurrent'), status=root.document.getElementById('voiceControlStatus');
  const Recognition=root.SpeechRecognition||root.webkitSpeechRecognition;
- let recognizer=null, active=false, generation=0, waiting=false, speaking=false, inFlight=null, timer=null, silenceCount=0;
+ let recognizer=null, active=false, generation=0, waiting=false, speaking=false, inFlight=null, timer=null, silenceCount=0, audio=null, audioUrl=null;
  function show(message){status.textContent=message;}
  function finish(message){
   active=false;generation++;waiting=false;speaking=false;clearTimeout(timer);
   if(inFlight){inFlight.abort();inFlight=null;}
   if(recognizer){try{recognizer.abort()}catch{} recognizer=null;}
+  if(audio){audio.pause();audio=null;} if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null;}
   if(root.speechSynthesis)root.speechSynthesis.cancel();
   talk.textContent='🎤 Talk';talk.setAttribute('aria-pressed','false');show(message);
  }
@@ -44,11 +45,17 @@
    const response=await fetch('/api/talk/answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:root.OwnerFinanceTarget.context()+" User question: "+text}),signal:controller.signal});
    const data=await response.json();if(!active||id!==generation)return;
    if(!response.ok||!data.answer){finish(data.error||'Answer service unavailable.');return;}
-   waiting=false;inFlight=null;speaking=true;show('Speaking answer…');
-   root.speechSynthesis.cancel();const utterance=new root.SpeechSynthesisUtterance(data.answer);utterance.rate=.96;
-   utterance.onend=()=>{if(active&&id===generation){speaking=false;listen(id)}};
-   utterance.onerror=()=>{if(active&&id===generation)finish('Could not play the answer. Tap Talk to retry.');};
-   root.speechSynthesis.speak(utterance);
+   waiting=false;speaking=true;show('Speaking answer…');
+   const chunks=data.answer.match(/[\s\S]{1,1000}/g)||[];let index=0;
+   const cleanup=()=>{if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null;}audio=null;};
+   const next=async()=>{
+    cleanup();if(!active||id!==generation)return;
+    if(index===chunks.length){inFlight=null;speaking=false;listen(id);return;}
+    const part=chunks[index++];let fallbackUsed=false;
+    const fallback=()=>{if(fallbackUsed||!active||id!==generation)return;fallbackUsed=true;cleanup();show('Using device voice.');const u=new root.SpeechSynthesisUtterance(part);u.rate=.96;u.onend=next;u.onerror=()=>finish('Could not play the answer. Tap Talk to retry.');root.speechSynthesis.speak(u);};
+    try{const v=await fetch('/api/talk/speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:part}),signal:controller.signal});if(!v.ok)throw Error('unavailable');const blob=await v.blob();if(!active||id!==generation)return;audioUrl=URL.createObjectURL(blob);audio=new Audio(audioUrl);audio.onended=next;audio.onerror=fallback;await audio.play();}catch{fallback();}
+   };
+   root.speechSynthesis.cancel();await next();
   }catch(error){if(active&&id===generation)finish('Answer service unavailable. Check the connection and try again.');}
  }
  talk.addEventListener('click',()=>{

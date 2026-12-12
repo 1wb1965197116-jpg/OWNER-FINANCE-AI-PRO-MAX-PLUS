@@ -1,0 +1,4 @@
+const {test}=require('node:test');const assert=require('node:assert/strict');const {speech}=require('../eleven-speech');
+test('missing key does not call provider',async()=>{let called=false;const r=await speech('Hello','',()=>{called=true});assert.equal(r.status,503);assert.equal(called,false)});
+test('server sends George speech and returns audio',async()=>{let opt;const r=await speech('Hello','secret',async(url,o)=>{assert.match(url,/JBFqnCBsd6RMkjVDRZzb/);opt=o;return {ok:true,headers:{get:()=> 'audio/mpeg'},arrayBuffer:async()=>new Uint8Array([1,2]).buffer}});assert.equal(r.status,200);assert.deepEqual([...r.audio],[1,2]);assert.equal(opt.headers['xi-api-key'],'secret');assert.equal(JSON.parse(opt.body).text,'Hello')});
+test('bad provider response and invalid chunks fail safely',async()=>{assert.equal((await speech('x'.repeat(1201),'key')).status,400);assert.equal((await speech('hi','key',async()=>({ok:false}))).status,502)});
