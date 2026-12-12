@@ -23,3 +23,14 @@ test("restore route validates the id and restores within an owner-scoped transac
  assert.ok(queries.some(q=>q.sql?.includes("ON CONFLICT(user_id,record_type,client_record_id)")));
  assert.equal((await handle({method:"GET"},null,"/api/workspace/backups/restore")).status,405);
 });
+
+test('restore fails closed when durable deletion registry has entries',async()=>{
+ const queries=[];
+ const client={query:async(sql,args)=>{queries.push({sql,args});return {rowCount:0,rows:[]}}};
+ const sandbox={readDeletionRegistry:async()=>({deals:['deleted'],sellers:[]}),DELETION_KEY:'server:deal-deletions:v1',pool:{},dbReady:true,workspaceKey:()=>Buffer.alloc(32),currentSession:async()=>({id:'test-owner'}),originOkay:()=>true,rateLimit:()=>true,readBody:async req=>req.body,json:(_res,status,body)=>({status,body}),tx:async fn=>fn(client),setUser:async()=>{},crypto:{},Buffer,console};
+ const handle=vm.runInNewContext('('+source.slice(start,end)+')',sandbox);
+ const result=await handle({method:'POST',body:{backupId:'00000000-0000-4000-8000-000000000002'}},null,'/api/workspace/backups/restore');
+ assert.equal(result.status,400);
+ assert.equal(queries.some(q=>q.sql?.includes('INSERT INTO workspace_records')),false);
+ assert.ok(queries.some(q=>q.args?.[0]==='workspace:test-owner'));
+});
