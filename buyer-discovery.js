@@ -13,7 +13,7 @@ function marketFingerprint(deal){
  })).digest("hex");
 }
 function isBuyerDiscoveryEligible(deal,now=Date.now()){
- if(!deal?.id||!String(deal.address||"").trim())return false;
+ if(!deal?.id||deal.isSimulation||!String(deal.address||"").trim())return false;
  if(!["complete","partial"].includes(deal.autoUnderwriting?.status))return false;
  if(!deal.disposition?.packageReady)return false;
  const matches=Array.isArray(deal.disposition.matches)?deal.disposition.matches:[];

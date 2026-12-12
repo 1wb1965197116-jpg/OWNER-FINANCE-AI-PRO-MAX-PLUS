@@ -53,7 +53,7 @@ function parseQualificationChecklist(review, previous = []) {
 }
 
 function isScreeningEligible(lead, now = Date.now()) {
-  if (!lead || !lead.id || lead.aiScreening?.status === "completed") return false;
+  if (!lead || !lead.id || lead.dealCreationSuppressed || lead.isSimulation || lead.aiScreening?.status === "completed") return false;
   const status = lead.aiScreening?.status;
   const started = Date.parse(lead.aiScreening?.startedAt || 0) || 0;
   const completed = Date.parse(lead.aiScreening?.completedAt || 0) || 0;
@@ -63,7 +63,7 @@ function isScreeningEligible(lead, now = Date.now()) {
 }
 
 function isUnderwritingEligible(deal, now = Date.now()) {
-  if (!deal || !deal.id || !String(deal.address || "").trim()) return false;
+  if (!deal || !deal.id || deal.isSimulation || !String(deal.address || "").trim()) return false;
   const status = deal.autoUnderwriting?.status;
   if (status === "complete") return false;
   const started = Date.parse(deal.autoUnderwriting?.startedAt || 0) || 0;
@@ -85,7 +85,7 @@ function isEvidenceReviewEligible(evidence, hasReview = false, now = Date.now())
 }
 
 function isDispositionEligible(deal, buyerFingerprint = "", now = Date.now()) {
-  if (!deal?.id || !String(deal.address || "").trim()) return false;
+  if (!deal?.id || deal.isSimulation || !String(deal.address || "").trim()) return false;
   if (!["complete", "partial"].includes(deal.autoUnderwriting?.status)) return false;
   const state = deal.disposition || {};
   if (state.status === "running" && now - (Date.parse(state.startedAt || 0) || 0) < STALE_RUNNING_MS) return false;
@@ -196,7 +196,7 @@ function createWorker({ pool, encryptWorkspace, decryptWorkspace, logger = conso
       const leads = await readRecord(c,job.userId,CRM_KEY);
       if (!Array.isArray(leads)) return false;
       const lead = leads.find(x => String(x?.id || "") === job.leadId);
-      if (!lead || lead.aiScreening?.workerClaimId !== job.claimId) return false;
+      if (!lead || lead.dealCreationSuppressed || lead.isSimulation || lead.aiScreening?.workerClaimId !== job.claimId) return false;
       if (error) {
         lead.aiScreening = { ...(lead.aiScreening || {}), status: "failed", error: String(error).slice(0, 300), completedAt: new Date().toISOString() };
       } else {

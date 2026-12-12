@@ -865,3 +865,8 @@ test("parallel operations board reports property workstreams and keeps device-sc
  assert.match(html,/Parallel Operations Board/);
  assert.match(html,/id="parallelOperationsBoard"/);
 });
+test('simulated and deletion-suppressed records are not claimed',()=>{
+ assert.equal(isScreeningEligible({id:'s',dealCreationSuppressed:true}),false);
+ assert.equal(isScreeningEligible({id:'test',isSimulation:true}),false);
+ assert.equal(isUnderwritingEligible({id:'test',isSimulation:true,address:'test'}),false);
+});

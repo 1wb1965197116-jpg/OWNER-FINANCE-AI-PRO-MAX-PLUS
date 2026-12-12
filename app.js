@@ -97,7 +97,7 @@ function pumpAutoUnderwritingQueue(){
  }
 }
 function queueAutoUnderwriting(d,resume=false){
- if(!d||!d.id)return;
+ if(!d||!d.id||d.isSimulation)return;
  if(!resume&&d.autoUnderwriting&&["queued","running","complete"].includes(d.autoUnderwriting.status))return;
  if(!resume&&d.autoUnderwriting?.status==="partial"&&Date.now()-Date.parse(d.autoUnderwriting.completedAt||d.autoUnderwriting.queuedAt||0)<15*60*1000)return;
  if(autoUnderwritingQueue.some(x=>String(x.id)===String(d.id)))return;
@@ -141,7 +141,7 @@ async function runAutoUnderwriting(d){
  try{window.dispatchEvent(new CustomEvent("ofpm:deal-underwritten",{detail:{dealId:d.id}}))}catch{}
 }
 function queueSellerLeadUnderwriting(s){
- if(!s||!s.id)return;
+ if(!s||!s.id||s.dealCreationSuppressed||s.isSimulation)return;
  let d=linkedSellerDeal(s);
  if(!d){
   d={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),created:new Date().toISOString(),status:String(s.address||"").trim()?"New lead":"Needs property address",approved:false,address:s.address||"",sellerLeadId:s.id,sellerName:s.name||"",sellerPhone:s.phone||"",sellerEmail:s.email||"",sellerNotes:s.notes||"",asking:s.price||"",arv:s.estimatedValue||"",repairs:s.repairs||"",rent:s.monthlyRent||"",profile:"",strategy:s.finance&&/seller|owner|creative/i.test(String(s.finance))?"Seller financing":"",intakeSource:s.source||"Seller lead intake"};

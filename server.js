@@ -4,6 +4,7 @@ const fs=require("node:fs");
 const path=require("node:path");
 const crypto=require("node:crypto");
 const {BUYER_KEY,saveMerged}=require("./buyer-cloud-merge");
+const deletionPolicy=require("./deal-deletion-policy");
 const {normalizeIncomingLead,isDuplicateLead}=require("./lead-ingest");
 const {sendLeadNotice}=require("./lead-notice");
 const {findEligibleBuyer}=require("./buyer-eligibility");
@@ -105,6 +106,17 @@ async function issueSession(c,userId){const token=crypto.randomBytes(32).toStrin
 function workspaceKey(){const raw=String(process.env.WORKSPACE_ENCRYPTION_KEY||"");try{const key=Buffer.from(raw,"base64");return key.length===32?key:null}catch{return null}}
 function encryptWorkspace(value){const key=workspaceKey();if(!key)throw new Error("Workspace encryption key is not configured.");const nonce=crypto.randomBytes(12),cipher=crypto.createCipheriv("aes-256-gcm",key,nonce),ciphertext=Buffer.concat([cipher.update(JSON.stringify(value),"utf8"),cipher.final()]);return {nonce,authTag:cipher.getAuthTag(),ciphertext}}
 function decryptWorkspace(row){const key=workspaceKey();if(!key)throw new Error("Workspace encryption key is not configured.");const decipher=crypto.createDecipheriv("aes-256-gcm",key,row.nonce);decipher.setAuthTag(row.auth_tag);const plain=Buffer.concat([decipher.update(row.ciphertext),decipher.final()]).toString("utf8");return JSON.parse(plain)}
+// Protected deletion registry must never be accepted from clients or backups.
+const DELETION_KEY="server:deal-deletions:v1";
+async function readDeletionRegistry(c,userId){
+ const q=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='portfolio' AND client_record_id=$2 LIMIT 1",[userId,DELETION_KEY]);
+ const registry=q.rowCount?decryptWorkspace(q.rows[0]):{deals:[],sellers:[]};
+ deletionPolicy.validateRegistry(registry);return registry;
+}
+function protectedSyncValue(key,value,registry){
+ if(["ofpmplus_workspace_v1","ofpmplus_seller_crm_v1","ofpmplus_buyer_room_v1"].includes(key))return deletionPolicy.sanitizeWorkspace(key,value,registry);
+ return value;
+}
 function preserveCloudDealActivity(incoming,existing){
  if(!Array.isArray(incoming)||!Array.isArray(existing))return incoming;
  const byId=new Map(existing.filter(x=>x&&x.id!==undefined).map(x=>[String(x.id),x]));
@@ -430,6 +442,9 @@ async function handleWorkspace(req,res,url){
    try{const result=await tx(async c=>{
     await setUser(c,user.id);
     await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["workspace-backup:"+user.id]);
+    await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["workspace:"+user.id]);
+    const deletionRegistry=await readDeletionRegistry(c,user.id);
+    if(deletionRegistry.deals.length||deletionRegistry.sellers.length)throw new Error("Restore blocked until deleted records can be reconciled safely.");
     const b=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='portfolio' AND client_record_id=$2 AND safe_metadata->>'kind'='workspace_backup' FOR UPDATE",[user.id,"workspace-backup:"+backupId]);
     if(!b.rowCount)throw new Error("Backup not found in this account.");
     const snapshot=decryptWorkspace(b.rows[0]);
@@ -444,7 +459,7 @@ async function handleWorkspace(req,res,url){
     let restored=0;
     for(const row of snapshot.records){
      if(!row||!allowed.has(row.record_type)||typeof row.client_record_id!=="string"||row.client_record_id.length>240)throw new Error("Backup contains an unsupported record.");
-     if(row.record_type==="portfolio"&&row.safe_metadata?.kind==="workspace_backup")continue;
+     if(row.record_type==="portfolio"&&(row.safe_metadata?.kind==="workspace_backup"||row.client_record_id===DELETION_KEY))continue;
      const nonce=toBuffer(row.nonce),authTag=toBuffer(row.auth_tag),ciphertext=toBuffer(row.ciphertext);
      if(nonce.length!==12||authTag.length!==16||ciphertext.length===0)throw new Error("Backup contains a damaged encrypted record.");
      const metadata=JSON.stringify(row.safe_metadata&&typeof row.safe_metadata==="object"?row.safe_metadata:{});
@@ -473,7 +488,7 @@ async function handleWorkspace(req,res,url){
   let body;try{body=await readBody(req,5*1024*1024)}catch(e){return json(res,400,{error:e.message})}
   const records=body.records;if(!Array.isArray(records)||records.length<1||records.length>100)return json(res,400,{error:"Send between 1 and 100 workspace records per batch."});
   for(const r of records){if(r?.key==="ofpmplus_delegated_authorization_v1")return json(res,409,{error:"Owner delegation authorization is server-managed. Update it only through the authenticated delegation settings endpoint."});if(r?.key==="ofpmplus_buyer_portal_v1")return json(res,409,{error:"Buyer invitations are server-managed and cannot be overwritten by a device upload."});if(!r||typeof r.key!=="string"||!(r.key==="ofpmplus_workspace_v1"||r.key.startsWith("ofpmplus_"))||r.key.length>180||!Object.prototype.hasOwnProperty.call(r,"value"))return json(res,400,{error:"A workspace record has an invalid key or value."})}
-  try{const outcome=await tx(async c=>{await setUser(c,user.id);await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["workspace:"+user.id]);const conflicts=[];for(const r of records){if(!Object.prototype.hasOwnProperty.call(r,"expectedUpdatedAt"))continue;const old=await c.query("SELECT updated_at FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' AND client_record_id=$2 FOR UPDATE",[user.id,r.key]);const actual=old.rowCount?new Date(old.rows[0].updated_at).getTime():null;const expected=r.expectedUpdatedAt===null?null:new Date(r.expectedUpdatedAt).getTime();if(expected!==actual)conflicts.push({key:r.key,expectedUpdatedAt:r.expectedUpdatedAt,actualUpdatedAt:old.rowCount?old.rows[0].updated_at:null})}if(conflicts.length)return {saved:0,conflicts};let n=0;for(const r of records){if(r.key===BUYER_KEY){await saveMerged(c,user.id,r.value,encryptWorkspace,decryptWorkspace);n++;continue}
+  try{const outcome=await tx(async c=>{await setUser(c,user.id);await c.query("SELECT pg_advisory_xact_lock(hashtext($1)::bigint)",["workspace:"+user.id]);const registry=await readDeletionRegistry(c,user.id);const conflicts=[];for(const r of records){if(!Object.prototype.hasOwnProperty.call(r,"expectedUpdatedAt"))continue;const old=await c.query("SELECT updated_at FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' AND client_record_id=$2 FOR UPDATE",[user.id,r.key]);const actual=old.rowCount?new Date(old.rows[0].updated_at).getTime():null;const expected=r.expectedUpdatedAt===null?null:new Date(r.expectedUpdatedAt).getTime();if(expected!==actual)conflicts.push({key:r.key,expectedUpdatedAt:r.expectedUpdatedAt,actualUpdatedAt:old.rowCount?old.rows[0].updated_at:null})}if(conflicts.length)return {saved:0,conflicts};let n=0;for(const r of records){if(r.key===BUYER_KEY){await saveMerged(c,user.id,r.value,encryptWorkspace,decryptWorkspace);n++;continue}
  let value=r.value;
  if(r.key==="ofpmplus_seller_crm_v1"){
   if(!Array.isArray(value))throw new Error("Seller CRM upload must be an array.");
@@ -497,7 +512,7 @@ async function handleWorkspace(req,res,url){
    value=merged;
   }
  }
- if(r.key==="ofpmplus_workspace_v1"){const old=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' AND client_record_id=$2 FOR UPDATE",[user.id,r.key]);if(old.rowCount){const cloud=decryptWorkspace(old.rows[0]);value=preserveCloudDealActivity(value,cloud)}}const enc=encryptWorkspace(value);const q=await c.query("INSERT INTO workspace_records(user_id,record_type,client_record_id,schema_version,encryption_key_version,nonce,auth_tag,ciphertext,safe_metadata) VALUES($1,'user_setting',$2,1,1,$3,$4,$5,'{}'::jsonb) ON CONFLICT(user_id,record_type,client_record_id) DO UPDATE SET schema_version=EXCLUDED.schema_version,encryption_key_version=EXCLUDED.encryption_key_version,nonce=EXCLUDED.nonce,auth_tag=EXCLUDED.auth_tag,ciphertext=EXCLUDED.ciphertext,updated_at=now() RETURNING (xmax=0) AS inserted",[user.id,r.key,enc.nonce,enc.authTag,enc.ciphertext]);await c.query("INSERT INTO audit_events(user_id,event_type,record_type,record_id) VALUES($1,$2,'user_setting',$3)",[user.id,q.rows[0].inserted?"record_created":"record_updated",r.key]);n++}return {saved:n,conflicts:[]}});if(outcome.conflicts?.length)return json(res,409,{error:"Cloud record changed since this device last checked. Review before saving.",conflicts:outcome.conflicts});return json(res,200,{ok:true,saved:outcome.saved,encryptedAtRest:true})}catch(e){console.error("Cloud sync save failed:",e.message);return json(res,503,{error:"Cloud sync could not save this batch. No local data was deleted."})}
+ if(r.key==="ofpmplus_workspace_v1"){const old=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' AND client_record_id=$2 FOR UPDATE",[user.id,r.key]);if(old.rowCount){const cloud=decryptWorkspace(old.rows[0]);value=preserveCloudDealActivity(value,cloud)}}value=protectedSyncValue(r.key,value,registry);const enc=encryptWorkspace(value);const q=await c.query("INSERT INTO workspace_records(user_id,record_type,client_record_id,schema_version,encryption_key_version,nonce,auth_tag,ciphertext,safe_metadata) VALUES($1,'user_setting',$2,1,1,$3,$4,$5,'{}'::jsonb) ON CONFLICT(user_id,record_type,client_record_id) DO UPDATE SET schema_version=EXCLUDED.schema_version,encryption_key_version=EXCLUDED.encryption_key_version,nonce=EXCLUDED.nonce,auth_tag=EXCLUDED.auth_tag,ciphertext=EXCLUDED.ciphertext,updated_at=now() RETURNING (xmax=0) AS inserted",[user.id,r.key,enc.nonce,enc.authTag,enc.ciphertext]);await c.query("INSERT INTO audit_events(user_id,event_type,record_type,record_id) VALUES($1,$2,'user_setting',$3)",[user.id,q.rows[0].inserted?"record_created":"record_updated",r.key]);n++}return {saved:n,conflicts:[]}});if(outcome.conflicts?.length)return json(res,409,{error:"Cloud record changed since this device last checked. Review before saving.",conflicts:outcome.conflicts});return json(res,200,{ok:true,saved:outcome.saved,encryptedAtRest:true})}catch(e){console.error("Cloud sync save failed:",e.message);return json(res,503,{error:"Cloud sync could not save this batch. No local data was deleted."})}
  }
  if(req.method==="DELETE"&&url.startsWith("/api/workspace/record/")){
   if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});const id=decodeURIComponent(url.slice("/api/workspace/record/".length));if(!(id==="ofpmplus_workspace_v1"||id.startsWith("ofpmplus_"))||id.length>180)return json(res,400,{error:"Invalid workspace record key."});if(id===BUYER_KEY||id==="ofpmplus_buyer_portal_v1")return json(res,409,{error:"Deleting this server-managed buyer collection is disabled to protect buyer records and invitations."});
