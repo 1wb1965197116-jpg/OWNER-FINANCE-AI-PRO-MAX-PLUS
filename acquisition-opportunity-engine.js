@@ -113,10 +113,15 @@
   return {key:"owner_decision",title:"Review the deal and choose the next step",reason:"No higher-priority workflow issue was identified by the current checks.",priority:"normal"};
  }
  function buildCommandCenter(deals,sellers=[],riskEngine=null){
-  const ranked=rankOpportunities(deals,sellers,riskEngine).map(row=>({...row,nextAction:nextAction(row.analysis)}));
+  // Exclude ambiguous identifiers from task planning.
+  const list=Array.isArray(deals)?deals.filter(Boolean):[], frequencies=new Map();
+  list.forEach(d=>{const id=clean(d.id);if(id)frequencies.set(id,(frequencies.get(id)||0)+1)});
+  const excluded=list.filter(d=>!clean(d.id)||frequencies.get(clean(d.id))!==1);
+  const eligible=list.filter(d=>clean(d.id)&&frequencies.get(clean(d.id))===1);
+  const ranked=rankOpportunities(eligible,sellers,riskEngine).map(row=>({...row,nextAction:nextAction(row.analysis)}));
   const counts={critical:0,high:0,medium:0,normal:0};
   ranked.forEach(row=>counts[row.nextAction.priority]++);
-  return {generatedAt:new Date().toISOString(),total:ranked.length,counts,items:ranked.slice(0,12),disclaimer:"Internal workflow planning only. These tasks do not verify facts, approve a purchase, establish buyer commitment, or authorize external contact, offers, contracts, signatures or payments. Owner approval remains required."};
+  return {generatedAt:new Date().toISOString(),total:ranked.length,excludedAmbiguous:excluded.length,counts,items:ranked.slice(0,12),disclaimer:"Internal workflow planning only. These tasks do not verify facts, approve a purchase, establish buyer commitment, or authorize external contact, offers, contracts, signatures or payments. Owner approval remains required."};
  }
  const api={analyzeOpportunity,rankOpportunities,nextAction,buildCommandCenter};
  if(typeof module!=="undefined"&&module.exports)module.exports=api;
