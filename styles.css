@@ -113,3 +113,5 @@
 @media(max-width:620px){.production-scale{height:42px;font-size:9px}.production-scale span:nth-child(even){top:14px}}
 
 .production-input-grid [hidden]{display:none}
+
+.property-feed-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px}.property-feed-card img{width:100%;height:180px;object-fit:cover;border-radius:8px}.property-feed-card a{overflow-wrap:anywhere}
