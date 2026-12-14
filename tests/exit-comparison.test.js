@@ -1,0 +1,3 @@
+'use strict';const test=require('node:test');const assert=require('node:assert/strict');const e=require('../exit-comparison');
+test('six exits always shown and missing estimates stay unknown',()=>{const a=e.analyze({});assert.equal(a.rows.length,6);assert.ok(a.rows.every(x=>x.profit===null&&x.days===null));assert.deepEqual(a.quickCash,[]);assert.equal(a.unknownTiming,true)});
+test('quickest entered timing handles ties, zeros, negatives and missing values',()=>{const a=e.analyze({wholesale:{profit:'0',days:'3'},cash_buyer:{days:'3'},hold:{days:'-1'}});assert.equal(a.rows[0].profit,0);assert.deepEqual(a.quickCash,['wholesale','cash_buyer']);assert.equal(a.rows[2].days,null);assert.equal(a.unknownTiming,true)});
