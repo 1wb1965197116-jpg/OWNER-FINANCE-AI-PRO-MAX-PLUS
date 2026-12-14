@@ -1,0 +1,5 @@
+'use strict';
+const {test}=require('node:test');const assert=require('node:assert/strict');const {validateIntake}=require('../contract-intake');
+test('contract metadata validates and retains sender, received date and channel',()=>{assert.deepEqual(validateIntake({sender:' Seller <seller@example.com> ',receivedDate:'2026-12-14',channel:'email attachment'}),{sender:'Seller <seller@example.com>',receivedDate:'2026-12-14',channel:'email attachment'})});
+test('contract metadata rejects missing or forged source fields',()=>{for(const v of [{sender:'',receivedDate:'2026-12-14',channel:'upload'},{sender:'x',receivedDate:'2026-02-30',channel:'upload'},{sender:'x',receivedDate:'2026-12-14',channel:'automatic'},{sender:'x\nInjected',receivedDate:'2026-12-14',channel:'upload'}])assert.throws(()=>validateIntake(v))});
+test('document review preserves valid page numbers without inventing them',()=>{const d=require('../due-diligence-engine');const r=d.normalizePropertyDocumentReview({extractedFields:[{field:'price',value:'$10',page:3},{field:'party',value:'name'},{field:'term',value:'x',page:-1}]});assert.deepEqual(r.extractedFields.map(x=>x.page),[3,null,null])});
