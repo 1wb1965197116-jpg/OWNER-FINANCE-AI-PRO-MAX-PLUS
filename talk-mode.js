@@ -53,9 +53,9 @@
  async function answer(text,id){
   waiting=true;show('Thinking…');const controller=new AbortController();inFlight=controller;
   try{
-   const response=await fetch('/api/talk/answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:root.OwnerFinanceTarget.context()+" User question: "+text}),signal:controller.signal});
+   const response=await fetch('/api/talk/answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:root.OwnerFinanceTarget.context()+" "+(root.OwnerFinanceBriefing?root.OwnerFinanceBriefing.context():"")+" User question: "+text}),signal:controller.signal});
    const data=await response.json();if(!active||id!==generation)return;
-   if(!response.ok||!data.answer){finish(data.error||'Answer service unavailable.');return;}
+   if(!response.ok||!data.answer){data.answer=(root.OwnerFinanceBriefing?root.OwnerFinanceBriefing.fallback():'Live briefing unavailable.')+' The AI question service is unavailable, so I cannot answer other questions right now.';}
    waiting=false;speaking=true;show('Speaking answer…');
    const chunks=data.answer.match(/[\s\S]{1,1000}/g)||[];let index=0;
    const cleanup=()=>{removeRetry();if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null;}};
