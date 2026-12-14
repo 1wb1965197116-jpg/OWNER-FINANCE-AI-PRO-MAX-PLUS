@@ -1,0 +1,4 @@
+'use strict';
+const {test}=require('node:test');const assert=require('node:assert/strict');const directory=require('../state-source-directory');
+test('directory includes 50 states without treating unresearched states as completed',()=>{const all=directory.all();assert.equal(all.length,50);assert.equal(new Set(all.map(s=>s.code)).size,50);assert.equal(directory.lookup('CA').status,'not researched');assert.deepEqual(directory.lookup('CA').sources,[]);assert.equal(directory.lookup('XX'),null)});
+test('NJ official citations have dates, are partial and remain independently mutable',()=>{const nj=directory.lookup('NJ');assert.equal(nj.status,'partial');assert.ok(nj.sources.length);for(const source of nj.sources){assert.match(source.url,/^https:\/\/(www\.)?(nj\.gov|pub\.njleg\.state\.nj\.us)\//);assert.match(source.reviewed,/^\d{4}-\d{2}-\d{2}$/)}nj.sources.pop();assert.equal(directory.lookup('NJ').sources.length,4)});
