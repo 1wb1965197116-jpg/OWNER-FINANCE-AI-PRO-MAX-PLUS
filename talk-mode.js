@@ -4,14 +4,14 @@
  const talk=root.document.getElementById('voiceTalk'), stop=root.document.getElementById('voiceStopCurrent'), status=root.document.getElementById('voiceControlStatus');
  const picker=root.document.getElementById('talkVoice'), voiceInfo=root.document.getElementById('talkVoiceInfo');
  const george='JBFqnCBsd6RMkjVDRZzb', storageKey='ownerFinanceTalkVoice';
- function saved(){try{return root.localStorage.getItem(storageKey)||george}catch{return george}}
+ function saved(){try{return root.localStorage.getItem(storageKey)||'device'}catch{return 'device'}}
  if(picker){
-  picker.value=saved();if(!picker.value)picker.value=george;
+  picker.value=saved();if(!picker.value)picker.value='device';
   picker.addEventListener('change',()=>{try{root.localStorage.setItem(storageKey,picker.value)}catch{}});
-  voiceInfo.textContent='George is the only confirmed ElevenLabs voice. Device voice is also available and is the fallback. More voices can be added after they are verified.';
+  voiceInfo.textContent='Device voice is free. George needs ElevenLabs; device voice is the fallback.';
  }
  const Recognition=root.SpeechRecognition||root.webkitSpeechRecognition;
- let recognizer=null, active=false, generation=0, waiting=false, speaking=false, inFlight=null, timer=null, silenceCount=0, audio=null, audioUrl=null, retryButton=null;
+ let history=[]; let recognizer=null, active=false, generation=0, waiting=false, speaking=false, inFlight=null, timer=null, silenceCount=0, audio=null, audioUrl=null, retryButton=null;
  const silence='data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
  function removeRetry(){if(retryButton){retryButton.remove();retryButton=null;}}
  function unlockAudio(){if(!audio){audio=new Audio();audio.setAttribute('playsinline','');}audio.src=silence;try{const p=audio.play();if(p&&p.catch)p.catch(()=>{});}catch{}}
@@ -22,7 +22,7 @@
   if(recognizer){try{recognizer.abort()}catch{} recognizer=null;}
   removeRetry();if(audio){audio.pause();audio=null;} if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null;}
   if(root.speechSynthesis)root.speechSynthesis.cancel();
-  talk.textContent='🎤 Talk';talk.setAttribute('aria-pressed','false');show(message);
+  history=[];talk.textContent='🎤 Talk';talk.setAttribute('aria-pressed','false');show(message);
  }
  function listen(id){
   if(!active||id!==generation)return;
@@ -50,12 +50,20 @@
   };
   try{r.start();show('Requesting microphone permission…');}catch{finish('Cannot start microphone. Check Safari permissions and tap Talk again.');}
  }
+ function pageGuide(){
+  const nav=Array.from(root.document.querySelectorAll?root.document.querySelectorAll('#nav [data-view]'):[]).map(e=>e.textContent.trim()).filter(Boolean);
+  const view=root.document.querySelector?root.document.querySelector('.view.active'):null;
+  const controls=view?Array.from(view.querySelectorAll('h2,h3,h4,button,label')).filter(e=>e.getClientRects().length&&!e.closest('[hidden],.hidden')).map(e=>e.textContent.trim().replace(/\s+/g,' ')).filter(Boolean).slice(0,100):[];
+  return 'App navigation: '+nav.join(' | ')+'\nCurrent page: '+(root.document.getElementById('pageTitle')?.textContent||'unknown')+'\nVisible headings and controls: '+controls.join(' | ');
+ }
  async function answer(text,id){
   waiting=true;show('Thinking…');const controller=new AbortController();inFlight=controller;
   try{
-   const response=await fetch('/api/talk/answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:root.OwnerFinanceTarget.context()+" "+(root.OwnerFinanceBriefing?root.OwnerFinanceBriefing.context():"")+" User question: "+text}),signal:controller.signal});
+   const response=await fetch('/api/talk/answer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:(pageGuide()+"\nRecent conversation: "+JSON.stringify(history)+"\nUser question: "+text).slice(0,12000)}),signal:controller.signal});
    const data=await response.json();if(!active||id!==generation)return;
-   if(!response.ok||!data.answer){data.answer=(root.OwnerFinanceBriefing?root.OwnerFinanceBriefing.fallback():'Live briefing unavailable.')+' The AI question service is unavailable, so I cannot answer other questions right now.';}
+   if(!response.ok||!data.answer){show(data.error||'The AI question service is unavailable.');waiting=false;timer=setTimeout(()=>listen(id),1500);return;}
+   history.push({user:text.slice(0,800),assistant:data.answer.slice(0,1200)});history=history.slice(-5);
+   const transcript=root.document.getElementById('talkTranscript');if(transcript)transcript.textContent='You: '+text+'\nAssistant: '+data.answer;
    waiting=false;speaking=true;show('Speaking answer…');
    const chunks=data.answer.match(/[\s\S]{1,1000}/g)||[];let index=0;
    const cleanup=()=>{removeRetry();if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null;}};
