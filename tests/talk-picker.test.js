@@ -7,4 +7,4 @@ function init(stored){
  vm.runInNewContext(fs.readFileSync('talk-mode.js','utf8'),{window:root,setTimeout,clearTimeout});return {select,info,getMemory:()=>memory};
 }
 test('saved choice restored and changes persist',()=>{const x=init('device');assert.equal(x.select.value,'device');x.select.value='JBFqnCBsd6RMkjVDRZzb';x.select.change();assert.equal(x.getMemory(),'JBFqnCBsd6RMkjVDRZzb');assert.match(x.info.textContent,/George/)});
-test('unknown saved voice falls back to George',()=>{const x=init('unknown');assert.equal(x.select.value,'JBFqnCBsd6RMkjVDRZzb')});
+test('unknown saved voice falls back to device voice',()=>{const x=init('unknown');assert.equal(x.select.value,'device')});
