@@ -704,7 +704,7 @@ const server=http.createServer(async(req,res)=>{
   let user;try{user=await currentSession(req)}catch{return json(res,503,{error:"Account service unavailable."})}if(!user)return json(res,401,{error:"Sign in to search."});
   if(!["1wbillingsley@gmail.com","bns20224ever@gmail.com"].includes(user.email.toLowerCase()))return json(res,403,{error:"Foreclosure Finder is limited to owner accounts to protect its request cap."});
   let body;try{body=await readBody(req,2000)}catch{return json(res,400,{error:"Invalid search."})}
-  const store=require('./foreclosure-store')({tx,setUser,authMode,encryptWorkspace,decryptWorkspace,user});const result=await require('./foreclosure-finder').createFinder({store})(body);return json(res,result.status,result.body);
+  const makeStore=require('./foreclosure-store');const options={tx,setUser,authMode,encryptWorkspace,decryptWorkspace,user};const finder=await require('./foreclosure-finder').createFinder({store:makeStore(options)})(body);const second=body.county?await require('./real-estate-second-source').createSecond({store:makeStore({...options,provider:'realtime'})})(body.county):{status:400,body:{error:'Enter a county to search Real-Time Real-Estate Data.'}};return json(res,200,{listings:require('./foreclosure-merge').merge(finder.body.listings||[],second.body.listings||[]),sources:{finder:{...finder.body,listings:undefined},second:{...second.body,listings:undefined}}});
  }
  if(req.method==="GET"&&url==="/api/property-dashboard/feed"){const feed=await getPropertyDashboardFeed();return feed?json(res,200,feed):json(res,503,{error:"Property feed unavailable; no saved copy."})}
  if(req.method==="GET"&&url==="/api/voice-config")return json(res,200,{provider:process.env.VOICE_PROVIDER||"browser"});
