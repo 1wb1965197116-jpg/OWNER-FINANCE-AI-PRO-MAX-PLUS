@@ -1,6 +1,8 @@
 'use strict';
 const crypto=require('node:crypto');
 const rules=require('./outreach');
+const owner=require('./owner-send');
+const selfTest=require('./self-test-sms');
 module.exports=({json,readBody,originOkay,currentSession,tx,setUser,encryptWorkspace,decryptWorkspace,ready})=>async(req,res,url)=>{
  if(!ready())return json(res,503,{error:'Secure account and encrypted storage are required.'});
  let user;try{user=await currentSession(req)}catch{return json(res,503,{error:'Account service unavailable.'})}if(!user)return json(res,401,{error:'Sign in first.'});
@@ -13,6 +15,8 @@ module.exports=({json,readBody,originOkay,currentSession,tx,setUser,encryptWorks
  if(req.method==='GET'&&url==='/api/outreach/data'){try{const data=await tx(async c=>{await setUser(c,user.id);return read(c)});return json(res,200,data)}catch{return json(res,503,{error:'Outreach records unavailable.'})}}
  if(req.method!=='POST')return json(res,405,{error:'Method not allowed.'});
  let body;try{body=await readBody(req,10000)}catch{return json(res,400,{error:'Invalid request.'})}
+ if((url==='/api/outreach/send'||url==='/api/outreach/test-sms')&&!owner.authorized(user))return json(res,403,{error:owner.refusal});
+ if(url==='/api/outreach/test-sms')return selfTest({body,json,res,user,tx,locked,save,rules});
  if(url==='/api/outreach/contact'){
   if(typeof body.id!=='string'||body.id.length>200||!rules.number(body.phone)||typeof body.optOut!=='boolean'||typeof body.smsConsent!=='boolean'||typeof body.voiceConsent!=='boolean'||typeof body.timeZone!=='string'||body.timeZone.length>100)return json(res,400,{error:'Valid contact details required.'});
   try{await tx(async c=>{const state=await locked(c);const phone=rules.number(body.phone);const prev=state.contacts[body.id];if(prev?.optOut&&body.optOut===false)throw Error('Opt-out cannot be cleared here.');state.contacts[body.id]={phone,optOut:body.optOut,smsConsent:body.smsConsent,voiceConsent:body.voiceConsent,timeZone:body.timeZone};if(body.optOut&&!state.dnc.includes(phone))state.dnc.push(phone);await save(c,state)});return json(res,200,{ok:true})}catch(e){return json(res,409,{error:e.message||'Could not save.'})}
