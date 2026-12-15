@@ -1,0 +1,5 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),c=require('../contractor-workflow');
+test('contractors and entries add and edit without overwriting unrelated records',()=>{const rows=[{id:'a',name:'A'},{id:'b',name:'B'}];assert.deepEqual(c.upsert(rows,{id:'a',name:'Updated'}),[{id:'a',name:'Updated'},rows[1]]);assert.equal(rows[0].name,'A');assert.equal(c.upsert(rows,{id:'c'}).length,3)});
+test('entries require existing contractor and property and valid amount',()=>{const contractors=[{id:'c'}],deals=[{id:'d'}],good={contractorId:'c',dealId:'d',title:'Roof',amount:'0'};assert.equal(c.validateEntry(good,contractors,deals),good);assert.throws(()=>c.validateEntry({...good,dealId:'bad'},contractors,deals));assert.throws(()=>c.validateEntry({...good,contractorId:'bad'},contractors,deals));assert.throws(()=>c.validateEntry({...good,amount:'-1'},contractors,deals));assert.throws(()=>c.validateEntry({...good,title:' '},contractors,deals))});
+test('corrupt data is not silently replaced',()=>{assert.throws(()=>c.parse('bad',[]));assert.throws(()=>c.parse('{}',[]));assert.deepEqual(c.parse(null,[]),[])});
