@@ -2,7 +2,7 @@
 const HOST='real-time-real-estate-data.p.rapidapi.com';
 const {WINDOW,CACHE}=require('./foreclosure-finder');
 const {limitedJSON,MAX_BYTES}=require('./limited-provider-json');
-function createSecond({store,request=fetch,now=()=>Date.now(),key=()=>process.env.REAL_ESTATE_DATA_RAPIDAPI_KEY}){return async county=>{
+function createSecond({store,request=fetch,now=()=>Date.now(),key=()=>process.env.RAPIDAPI_KEY}){return async county=>{
  county=String(county||'').trim().replace(/\s+/g,' ');if(!/^[a-zA-Z .'-]{2,80}$/.test(county))return {status:400,body:{error:'Enter a New Jersey county name.'}};
  if(!key())return {status:503,body:{error:'Real-Time Real-Estate Data is not configured.'}};
  const location=county.replace(/\s+county$/i,'')+' County, NJ', cacheKey='county:'+location.toLowerCase();let reservation;
