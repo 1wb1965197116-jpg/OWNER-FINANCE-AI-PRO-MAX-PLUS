@@ -1,6 +1,7 @@
 'use strict';
 const crypto=require('node:crypto');
 const rules=require('./outreach');
+const {voiceScript}=require('./seller-call-qualification');
 module.exports=({json,readBody,originOkay,currentSession,tx,setUser,encryptWorkspace,decryptWorkspace,ready})=>async(req,res,url)=>{
  if(!ready())return json(res,503,{error:'Secure account and encrypted storage are required.'});
  let user;try{user=await currentSession(req)}catch{return json(res,503,{error:'Account service unavailable.'})}if(!user)return json(res,401,{error:'Sign in first.'});
@@ -21,6 +22,7 @@ module.exports=({json,readBody,originOkay,currentSession,tx,setUser,encryptWorks
  if(url==='/api/outreach/send'){
   if(!rules.configured())return json(res,503,{error:'Texting and calling are not connected.'});
   if(typeof body.id!=='string'||!['sms','voice'].includes(body.channel))return json(res,400,{error:'Invalid request.'});
+  if(body.channel==='voice'&&typeof body.content==='string'&&body.content.trim())body.content=voiceScript(body.content);
   const attempt=crypto.randomUUID();let row;
   try{row=await tx(async c=>{const state=await locked(c);const contact=state.contacts[body.id];const crm=await c.query("SELECT nonce,auth_tag,ciphertext FROM workspace_records WHERE user_id=$1 AND record_type='user_setting' AND client_record_id=$2",[user.id,'ofpmplus_seller_crm_v1']);const leads=crm.rowCount?decryptWorkspace(crm.rows[0]):[];const matches=Array.isArray(leads)?leads.filter(x=>String(x.id)===body.id):[];if(matches.length!==1||matches[0].researchOnly||rules.number(matches[0].phone)!==contact?.phone)throw Error('A matching synced seller and phone are required.');const to=rules.check({contact:{...contact,consent:body.channel==='sms'?contact.smsConsent:contact.voiceConsent},dnc:state.dnc,channel:body.channel,content:body.content});const item={id:attempt,leadId:body.id,to,channel:body.channel,content:body.content,at:new Date().toISOString(),status:'attempted, outcome unknown'};state.history.unshift(item);await save(c,state);return item})}catch(e){return json(res,409,{error:e.message||'Cannot safely send.'})}
   // Recheck suppression while holding the per-user lock for the single provider request.
