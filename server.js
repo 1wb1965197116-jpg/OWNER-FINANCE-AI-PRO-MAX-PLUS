@@ -5,6 +5,7 @@ const path=require("node:path");
 const crypto=require("node:crypto");
 const {BUYER_KEY,saveMerged}=require("./buyer-cloud-merge");
 const {normalizeIncomingLead,isDuplicateLead}=require("./lead-ingest");
+const sellerCallQualification=require("./seller-call-qualification");
 const {sendLeadNotice}=require("./lead-notice");
 const {findEligibleBuyer}=require("./buyer-eligibility");
 const {parseCookies,originOkay}=require("./request-security");
@@ -498,6 +499,7 @@ async function handleWorkspace(req,res,url){
     if(!local||local.id===undefined){merged.push(local);continue}
     const prior=cloud.find(x=>x&&String(x.id)===String(local.id));
     if(prior){
+     sellerCallQualification.preserveAnswers(local,prior);
      const events=[...(Array.isArray(prior.history)?prior.history:[]),...(Array.isArray(local.history)?local.history:[])];
      const seen=new Set();local.history=events.filter(e=>e&&!seen.has(e.id||JSON.stringify(e))&&seen.add(e.id||JSON.stringify(e))).slice(-200);
      if(prior.researchOnly===true)local.researchOnly=true;
@@ -870,7 +872,7 @@ if(req.method==="POST"&&url==="/api/research/search"){
    const vendorFile=rel.endsWith("pdf.worker.mjs")?"pdf.worker.mjs":"pdf.mjs",vendorPath=path.join(ROOT,"node_modules","pdfjs-dist","build",vendorFile);
    return fs.readFile(vendorPath,(err,data)=>{if(err)return send(res,404,"PDF renderer unavailable","text/plain; charset=utf-8");send(res,200,data,"text/javascript; charset=utf-8",{"Cache-Control":"public, max-age=3600"})});
   }
-  const target=path.resolve(ROOT,rel);if(!new Set(["index.html","styles.css","app.js","contractor-workflow.js","property-feed-ui.js","foreclosure-ui.js","deal-map.js","deal-map-cities.json","deal-map-countries.json","find-to-assign.js","voice-control.js","talk-mode.js","daily-briefing.js","state-source-directory.js","state-source-ui.js","exit-comparison.js","deal-execution-engine.js","daily-closing-target.js","target-planning.js","production-target.js","due-diligence-engine.js","verification-queue-engine.js","parcel-match-engine.js","delete-review.js","agents.js","buyer-matching.js","cash-flipper-intel.js","lead-lists.js","property-intel.js","fee-commission.html","fee-commission.js","buyer-portal.html","buyer-portal.js","anvil-ui.js","delegated-authorization.js","make-money-first.js","seller-proposal-builder.js","financing-ui.js","deal-negotiation-engine.js","cloud-sync-review.js","financing-engine.js","deal-risk-engine.js","acquisition-opportunity-engine.js","acquisition-sourcing.js"]).has(rel))return send(res,404,"Not found","text/plain; charset=utf-8");if(!target.startsWith(ROOT+path.sep)&&target!==ROOT)return send(res,403,"Forbidden","text/plain");fs.readFile(target,(err,data)=>{if(err)return send(res,404,"Not found","text/plain; charset=utf-8");send(res,200,data,MIME[path.extname(target)]||"application/octet-stream")});
+  const target=path.resolve(ROOT,rel);if(!new Set(["index.html","styles.css","app.js","seller-call-qualification.js","contractor-workflow.js","property-feed-ui.js","foreclosure-ui.js","deal-map.js","deal-map-cities.json","deal-map-countries.json","find-to-assign.js","voice-control.js","talk-mode.js","daily-briefing.js","state-source-directory.js","state-source-ui.js","exit-comparison.js","deal-execution-engine.js","daily-closing-target.js","target-planning.js","production-target.js","due-diligence-engine.js","verification-queue-engine.js","parcel-match-engine.js","delete-review.js","agents.js","buyer-matching.js","cash-flipper-intel.js","lead-lists.js","property-intel.js","fee-commission.html","fee-commission.js","buyer-portal.html","buyer-portal.js","anvil-ui.js","delegated-authorization.js","make-money-first.js","seller-proposal-builder.js","financing-ui.js","deal-negotiation-engine.js","cloud-sync-review.js","financing-engine.js","deal-risk-engine.js","acquisition-opportunity-engine.js","acquisition-sourcing.js"]).has(rel))return send(res,404,"Not found","text/plain; charset=utf-8");if(!target.startsWith(ROOT+path.sep)&&target!==ROOT)return send(res,403,"Forbidden","text/plain");fs.readFile(target,(err,data)=>{if(err)return send(res,404,"Not found","text/plain; charset=utf-8");send(res,200,data,MIME[path.extname(target)]||"application/octet-stream")});
 });
 const readinessTimer=setInterval(()=>verifyDatabaseRole().catch(()=>{}),60000);
 readinessTimer.unref?.();
