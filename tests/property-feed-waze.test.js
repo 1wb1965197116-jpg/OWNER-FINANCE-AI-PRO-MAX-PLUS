@@ -9,3 +9,5 @@ test('aerial map follows same address safety rules',()=>{const html=render([{add
 test('alternate addresses have no maps links',()=>{for(const address of ['2 Chad Lane a/k/a 8 Pitch Pine Lane','600 Berkeley Lane a/ka 600 Berkley Lane']){const html=render([{address,town:'Howell',state:'NJ'}]);assert.ok(!html.includes('Waze directions'));assert.ok(!html.includes('Aerial map'))}});
 
 test('misleading placeholders and numbered ranges omit both links',()=>{for(const address of ['123 TBD Main St','48-50 Church St','SAMPLE ONLY - Not a real listing','1 Main St & 2 Main St']){const html=render([{address,town:'Jackson',state:'NJ'}]);assert.ok(!html.includes('Waze directions'));assert.ok(!html.includes('Aerial map'))}});
+
+test('shows supplied gallery link with historical label and rejects unsafe URLs',()=>{let h=render([{address:'10 Alba Lane',photo_gallery_url:'https://example.com/photos',photo_gallery_label:'More photos (historical)'}]);assert.ok(h.includes('https://example.com/photos'));assert.ok(h.includes('More photos (historical)'));assert.ok(!render([{address:'10 Alba Lane',photo_gallery_url:'javascript:alert(1)'}]).includes('More photos'))});
