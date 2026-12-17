@@ -6,3 +6,4 @@ test('no repeated city',()=>{assert.ok(render([{address:'123 Main St Jackson NJ'
 test('unusable addresses omit Waze',()=>{for(const address of ['',null,'SAMPLE ONLY - Not a real listing','TBD Main St','1 Main St & 2 Main St'])assert.ok(!render([{address,town:'Jackson',state:'NJ'}]).includes('Waze directions'))});
 
 test('aerial map follows same address safety rules',()=>{const html=render([{address:'123 Main St',town:'Jackson',state:'NJ'}]);assert.ok(html.includes('https://www.google.com/maps?q=123%20Main%20St%2C%20Jackson%2C%20NJ&amp;t=k'));assert.ok(html.includes('Aerial map'));assert.ok(!render([{address:'SAMPLE ONLY - Not a real listing'}]).includes('Aerial map'))});
+test('alternate addresses have no maps links',()=>{for(const address of ['2 Chad Lane a/k/a 8 Pitch Pine Lane','600 Berkeley Lane a/ka 600 Berkley Lane']){const html=render([{address,town:'Howell',state:'NJ'}]);assert.ok(!html.includes('Waze directions'));assert.ok(!html.includes('Aerial map'))}});
