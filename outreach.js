@@ -1,5 +1,5 @@
 'use strict';
-function configured(e=process.env){return e.OUTREACH_ENABLED==='true' && /^AC[0-9a-f]{32}$/i.test(e.TWILIO_ACCOUNT_SID||'') && !!e.TWILIO_AUTH_TOKEN && /^\+[1-9]\d{7,14}$/.test(e.TWILIO_FROM_NUMBER||'')}
+function configured(e=process.env){return e.AI_TEST_MODE==='false' && e.OUTREACH_ENABLED==='true' && /^AC[0-9a-f]{32}$/i.test(e.TWILIO_ACCOUNT_SID||'') && !!e.TWILIO_AUTH_TOKEN && /^\+[1-9]\d{7,14}$/.test(e.TWILIO_FROM_NUMBER||'')}
 function number(v){const s=String(v||'').replace(/[\s().-]/g,'');if(/^\+1\d{10}$/.test(s))return s;if(/^1\d{10}$/.test(s))return '+'+s;if(/^\d{10}$/.test(s))return '+1'+s;return null}
 function check({env=process.env,contact,dnc=[],channel,content,now=new Date()}){
  if(!configured(env))throw Error('Texting and calling are not connected.');

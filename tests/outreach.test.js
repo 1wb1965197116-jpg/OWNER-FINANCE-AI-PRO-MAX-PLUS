@@ -1,6 +1,6 @@
 'use strict';
 const {test}=require('node:test');const assert=require('node:assert/strict');const {configured,check,twilio}=require('../outreach');
-const env={OUTREACH_ENABLED:'true',TWILIO_ACCOUNT_SID:'AC'+'1'.repeat(32),TWILIO_AUTH_TOKEN:'fake-test-only',TWILIO_FROM_NUMBER:'+12025550100'};
+const env={AI_TEST_MODE:'false',OUTREACH_ENABLED:'true',TWILIO_ACCOUNT_SID:'AC'+'1'.repeat(32),TWILIO_AUTH_TOKEN:'fake-test-only',TWILIO_FROM_NUMBER:'+12025550100'};
 const contact={phone:'+12025550101',optOut:false,consent:true,timeZone:'America/New_York'};
 const input={env,contact,channel:'sms',content:'Hello',now:new Date('2026-06-01T16:00:00Z')};
 test('unconfigured and switch off never call transport',async()=>{let sent=0;const fake=async()=>{sent++;throw Error('unexpected')};for(const e of [{},{...env,OUTREACH_ENABLED:'false'},{...env,TWILIO_AUTH_TOKEN:''}]){assert.equal(configured(e),false);assert.throws(()=>check({...input,env:e}));for(const channel of ['sms','voice'])await assert.rejects(twilio(e,fake).send({channel,to:contact.phone,content:'x'}));}assert.equal(sent,0)});
