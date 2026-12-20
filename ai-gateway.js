@@ -33,7 +33,7 @@ function createGateway({ ledger, providers, preferences }) {
     }
   }
   return {
-    async analyze({role,prompt,system,existingLane='openai',compare=false}) {
+    async analyze({role,prompt,system,existingLane='openai',compare=false,maxOutputTokens=1800}) {
       roleName(role);
       if (!['openai','gemini'].includes(existingLane)) throw Error('Invalid existing lane');
       if (typeof prompt!=='string' || !prompt.trim() || typeof system!=='string') throw Error('Invalid prompt');
@@ -41,7 +41,7 @@ function createGateway({ ledger, providers, preferences }) {
       if (preferred && !['openrouter',existingLane].includes(preferred)) throw Error('Invalid saved preference');
       const selected=preferred||existingLane;
       const lanes=compare ? [existingLane,'openrouter'] : [selected];
-      const results=await Promise.all(lanes.map(lane=>runLane(lane,{role,prompt,system})));
+      const results=await Promise.all(lanes.map(lane=>runLane(lane,{role,prompt,system,maxOutputTokens})));
       const selectedResult=results.find(x=>x.lane===selected&&x.answer)||results.find(x=>x.answer);
       return {answer:selectedResult?.answer||'',lane:selectedResult?.lane||null,model:selectedResult?.model||null,results};
     },
