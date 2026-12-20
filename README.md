@@ -139,3 +139,15 @@ The internal DNC list is not a national DNC registry lookup. Inbound STOP replie
 
 Twilio US published prices checked December 2026: outbound SMS $0.0083 per segment plus carrier fees; outbound local voice $0.014/minute; number rental is extra and varies by number. US 10DLC brand registration $4.50 for sole proprietor/low-volume or $46 standard, campaign vetting $15, and recurring campaign cost $2/month sole proprietor, $1.50/month low-volume mixed, or $10/month standard. Eligibility, approvals, taxes and additional fees may apply, and prices may change. Sources: https://www.twilio.com/en-us/sms/pricing/us , https://www.twilio.com/en-us/voice/pricing/us , https://support.twilio.com/hc/en-us/articles/1260803965530-Pricing-and-Fees-for-A2P-10DLC-Service . Twilio is the only implemented provider; swapping needs an adapter implementation.
 
+
+### Side-by-side AI work in progress
+
+The draft routes OpenAI call sites through an experimental gateway. No verified
+pricing configuration is wired in, so requests fail closed before providers are
+called. Search-tool and multimodal document requests are disabled because their
+maximum costs are not established. Gemini talk remains outside the gateway.
+The ledger migration must not be applied to a live database until reviewed; no
+production migration or grants have been performed. The comparison controls are
+experimental. Test mode blocks the app's outreach sender by default; other
+outbound channels and AI-derived workflows have not been comprehensively audited.
+Do not deploy this draft.

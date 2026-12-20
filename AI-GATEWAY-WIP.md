@@ -32,3 +32,14 @@ estimates ceiling token charges instead of reconciling actual generation costs,
 and it does not cover every provider fee. Gemini thinking-token usage and model
 aliases also require handling. Do not activate any adapter until these gaps are
 resolved. Document-image and web-search requests remain unsupported.
+
+## Current draft wiring: NOT DEPLOYABLE
+Server and worker call sites now route through the gateway and a draft comparison
+UI has been added. Runtime pricing is empty: all AI lanes fail closed and existing
+AI functionality therefore does not work. Safe pricing configuration, reliable
+reconciliation, and secure ledger privileges are not ready. The outreach sender
+blocks SMS and voice by default, but AI-triggered email and other outbound paths
+have not been audited end to end. UI and server wiring need end-to-end tests and
+review. Document metadata may still name the configured rather than actual model.
+Test DST rollover and actual-cost overrun lockout before production. No production
+migration, billing changes, deployment or live provider requests were performed.
