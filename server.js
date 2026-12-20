@@ -731,6 +731,13 @@ const server=http.createServer(async(req,res)=>{
    return json(res,result.status,result.answer?{answer:result.answer}:{error:result.error});
   }catch{return json(res,502,{error:"Gemini could not answer. Check your connection and try again."})}
  }
+ if(url==="/api/ai/compare"||url==="/api/ai/compare/preference"){
+  if(req.method!=="POST")return json(res,405,{error:"Method not allowed."});
+  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+  if(!rateLimit(req))return json(res,429,{error:"Comparison request limit reached."});
+  if(!pool||!dbReady)return json(res,503,{error:"Sign-in and comparison storage unavailable. Existing AI remains available."});
+  try{const user=await currentSession(req);if(!user)return json(res,401,{error:"Sign in to use comparison."});const body=await readBody(req,20000);const service=require('./ai-compare').createCompare({tx,setUser});const result=url.endsWith('/preference')?await service.save(user.id,body.role,body.lane):await service.compare(user.id,body.role,body.prompt);return json(res,200,result)}catch(e){return json(res,503,{error:"Comparison unavailable: "+String(e.message||"storage error")})}
+ }
  if(req.method==="POST"&&url==="/api/ai/analyze"){
   if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
   if(!rateLimit(req))return json(res,429,{error:"AI request limit reached. Wait 15 minutes and try again."});
