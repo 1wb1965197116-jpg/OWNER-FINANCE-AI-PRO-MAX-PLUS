@@ -24,3 +24,11 @@ including web-search tools; their costs and result formats must be accounted for
 or the paths disabled. Gemini talk also calls its provider directly. The existing
 outreach flag is not a global test-mode guarantee. No provider keys, spending
 limits, database grants or billing settings were modified.
+
+Additional experimental text-only provider adapters and a budget client were
+added after this note was written. They are not wired into the app and do not
+constitute production-ready accounting. The OpenRouter adapter currently
+estimates ceiling token charges instead of reconciling actual generation costs,
+and it does not cover every provider fee. Gemini thinking-token usage and model
+aliases also require handling. Do not activate any adapter until these gaps are
+resolved. Document-image and web-search requests remain unsupported.
