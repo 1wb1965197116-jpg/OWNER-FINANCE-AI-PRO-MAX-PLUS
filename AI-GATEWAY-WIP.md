@@ -1,19 +1,23 @@
 # Side-by-side AI: work in progress, not deployable
 
-This branch contains only a proposed budget-ledger foundation. It does not yet
-implement the AI gateway, side-by-side interface, role preferences, provider
-pricing or usage reconciliation, or test-mode enforcement. Existing direct AI
-calls still bypass this ledger. Do not deploy this branch or enable paid traffic.
+This branch contains a proposed budget-ledger foundation and an isolated,
+mock-tested orchestration core. It does not wire the gateway into the app or
+provide real provider adapters, persistent preferences, a side-by-side UI,
+provider pricing and usage reconciliation, or test-mode enforcement. Existing
+direct AI calls still bypass this ledger. Do not deploy or enable paid traffic.
 
-The ledger uses microdollars, serializes reservations across PostgreSQL
-transactions, uses the Eastern calendar day and carries unresolved earlier
+The ledger uses microdollars and is intended to serialize reservations across
+PostgreSQL transactions, use the Eastern calendar day and carry unresolved
 reservations forward. The calling gateway must compute conservative maxima from
 verified current prices for every eligible model/provider/fallback, including
 all token and tool costs, then reserve before sending. Unknown pricing or usage
 must fail closed. An uncertain or failed provider response must not release a
-reservation without verified generation usage. The migration, privileges,
-transaction behavior, isolation and rollover need integration tests against a
-real PostgreSQL/Neon database before use.
+reservation without verified generation usage.
+
+The migration was applied to isolated PostgreSQL 15 and checked manually for
+concurrent admission, unresolved carryover, repeated settlement and per-role
+limits. It has not been tested against Neon. Privileges, full integration,
+exact daylight-saving rollover and overrun handling still need testing.
 
 Existing document-review and background-worker paths call OpenAI directly,
 including web-search tools; their costs and result formats must be accounted for
