@@ -1,0 +1,4 @@
+'use strict';const test=require('node:test'),assert=require('node:assert/strict'),c=require('../call-records');
+test('missing fields remain unknown and 0 seconds is preserved',()=>{const r=c.normalize({providerCallId:'x',durationSeconds:0});assert.equal(r.durationSeconds,0);assert.equal(r.summary,'');assert.equal(r.transcript,'')});
+test('timestamp requires offset and durations must be valid',()=>{assert.throws(()=>c.normalize({occurredAt:'2026-12-26T10:00'}));assert.throws(()=>c.normalize({durationSeconds:-1}));assert.equal(c.normalize({occurredAt:'2026-12-26T10:00:00-05:00'}).occurredAt,'2026-12-26T10:00:00-05:00')});
+test('merge keeps calls from either copy and removes duplicates',()=>{assert.deepEqual(c.merge([{id:'1',summary:'A'}],[{id:'2',summary:'B'}]).map(x=>x.id),['1','2']);assert.equal(c.merge([{id:'1'}],[{id:'1'}]).length,1)});
