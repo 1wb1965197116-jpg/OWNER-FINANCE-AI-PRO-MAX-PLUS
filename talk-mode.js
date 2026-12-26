@@ -16,18 +16,19 @@
  function removeRetry(){if(retryButton){retryButton.remove();retryButton=null;}}
  function unlockAudio(){if(!audio){audio=new Audio();audio.setAttribute('playsinline','');}audio.src=silence;try{const p=audio.play();if(p&&p.catch)p.catch(()=>{});}catch{}}
  function show(message){status.textContent=message;}
+ function mic(message){const state=root.document.getElementById('micState');if(state)state.textContent=message;}
  function finish(message){
   active=false;generation++;waiting=false;speaking=false;clearTimeout(timer);
   if(inFlight){inFlight.abort();inFlight=null;}
   if(recognizer){try{recognizer.abort()}catch{} recognizer=null;}
   removeRetry();if(audio){audio.pause();audio=null;} if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null;}
   if(root.speechSynthesis)root.speechSynthesis.cancel();
-  talk.textContent='🎤 Talk';talk.setAttribute('aria-pressed','false');show(message);
+  talk.textContent='🎤 Talk';talk.setAttribute('aria-pressed','false');mic('Mic stopped');show(message);
  }
  function listen(id){
   if(!active||id!==generation)return;
   const r=new Recognition();recognizer=r;r.continuous=false;r.interimResults=true;r.lang='en-US';let finalText='';let hadResult=false;let failed=false;
-  r.onstart=()=>{if(active&&id===generation)show('Listening. Speak now.');};
+  r.onstart=()=>{if(active&&id===generation)mic('Mic live')};
   r.onresult=event=>{
    if(!active||id!==generation)return;
    let interim=''; for(let i=event.resultIndex;i<event.results.length;i++){const result=event.results[i];if(result.isFinal)finalText+=result[0].transcript+' ';else interim+=result[0].transcript;}
@@ -41,14 +42,25 @@
    else finish('Cannot hear you: '+(event.error||'recognition unavailable')+'. Tap Talk to retry.');
   };
   r.onend=()=>{
+   recognizer=null;mic(active?'Mic paused':'Mic stopped');
    if(!active||id!==generation||failed||waiting||speaking)return;
    const text=finalText.trim();
-   if(text){answer(text,id);return;}
+   if(text){if(command(text,id))return;answer(text,id);return;}
    silenceCount++;show(hadResult?'Could not finish hearing you. Speak again.':'Could not hear you. Speak again.');
-   if(silenceCount>=3){finish('Cannot hear you. Check your microphone and tap Talk to retry.');return;}
+   if(silenceCount>=3){silenceCount=0;show('Still listening. Say a command or tap Stop.');}
    timer=setTimeout(()=>listen(id),400);
   };
-  try{r.start();show('Requesting microphone permission…');}catch{finish('Cannot start microphone. Check Safari permissions and tap Talk again.');}
+  try{mic('Mic starting');r.start();}catch{finish('Cannot start microphone. Check Safari permissions and tap Talk again.');}
+ }
+ function command(text,id){
+  const c=text.toLowerCase().trim().replace(/[.!?,]+$/,'');
+  if(c==='stop'){stop.click();return true;}
+  if(c==='open voice'||c==='close voice'){root.dispatchEvent(new CustomEvent('ofpm:voice-panel',{detail:{open:c==='open voice'}}));show(c==='open voice'?'Voice controls open. Listening.':'Voice controls closed. Listening.');}
+  else if(c==='read results'){root.document.getElementById('voiceReadCurrent').click();}
+  else if(c==='choose exit'){const b=root.document.getElementById('chooseExitCommand');if(!b||!b.getClientRects().length)show('Open a saved deal before choosing an exit.');else{b.click();show(root.document.getElementById('chosenExitResult').textContent||'No exit chosen.')}}
+  else if(c==='next deal'){root.dispatchEvent(new Event('ofpm:voice-next-deal'));}
+  else return false;
+  if(active&&id===generation)timer=setTimeout(()=>listen(id),400);return true;
  }
  async function answer(text,id){
   waiting=true;show('Thinking…');const controller=new AbortController();inFlight=controller;
@@ -74,7 +86,7 @@
   if(active){finish('Talk stopped');return;}
   if(!root.isSecureContext){show('Talk needs HTTPS and microphone permission.');return;}
   if(!Recognition||!root.speechSynthesis||!root.SpeechSynthesisUtterance){show('Talk is not supported in this browser.');return;}
-  unlockAudio();active=true;generation++;talk.textContent='🎤 Talking';talk.setAttribute('aria-pressed','true');silenceCount=0;listen(generation);
+  unlockAudio();active=true;show('Requesting microphone permission…');generation++;talk.textContent='🎤 Talking';talk.setAttribute('aria-pressed','true');silenceCount=0;listen(generation);
  });
  stop.addEventListener('click',()=>finish('Stopped'));
  root.addEventListener('pagehide',()=>finish('Talk stopped'));
