@@ -14,4 +14,6 @@ test('map and state panel occupy independent side-by-side columns',()=>{const fs
 
 test('navigation scrolls beside map, states underneath',()=>{const fs=require('node:fs'),css=fs.readFileSync('styles.css','utf8');assert.ok(css.includes('.shell:has(#view-deal-map.active) > .sidebar {position:sticky;top:0;width:50%;height:100dvh;overflow-y:auto'));assert.ok(css.includes('#view-deal-map .deal-map-layout {display:flex;flex-direction:column;gap:8px}'))});
 
-test('closed deal type is retained for breakdown without guessing finance strategy',()=>{const x=m.groupDeals([{status:'Closed',state:'NJ',dealType:'Wholesaling'},{status:'Closed',state:'NJ',exitStrategy:'Fix and flip'},{status:'Closed',state:'NJ',strategy:'Seller financing'}],[]);assert.deepEqual(x.groups.NJ.map(d=>d.dealType),['Wholesaling','Fix and flip',''])});
+test('closed deal type is retained for breakdown without guessing finance strategy',()=>{const x=m.groupDeals([{status:'Closed',state:'NJ',dealType:'Wholesale'},{status:'Closed',state:'NJ',exitStrategy:'Fix and flip'},{status:'Closed',state:'NJ',strategy:'Seller financing'}],[]);assert.deepEqual(x.groups.NJ.map(d=>d.dealType),['Wholesale','Fix and Flip',''])});
+
+test('route keys use the app strategy labels; ambiguous records remain unclassified',()=>{const x=m.groupDeals([{status:'Closed',state:'NJ',dealType:'fix-and-flip'},{status:'Closed',state:'NJ',dealType:'owner-finance'},{status:'Closed',state:'NJ',dealType:'unknown'}],[]);assert.deepEqual(x.groups.NJ.map(d=>d.dealType),['Fix and Flip','Owner Finance',''])});
