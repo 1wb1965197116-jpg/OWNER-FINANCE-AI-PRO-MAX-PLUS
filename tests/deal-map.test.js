@@ -11,3 +11,5 @@ test('city lookup uses geographic city centers, never street addresses',()=>{con
 test('state list collapses below the map',()=>{const fs=require('node:fs'),s=fs.readFileSync('index.html','utf8'),css=fs.readFileSync('styles.css','utf8');assert.ok(s.indexOf('id="dealMapList"')>s.indexOf('id="dealSatelliteMap"'));assert.ok(css.includes('position:static;width:100%;max-height:180px'));assert.match(s,/id="deleteDealMapSamples"/)});
 
 test('map and state panel occupy independent side-by-side columns',()=>{const fs=require('node:fs'),css=fs.readFileSync('styles.css','utf8');assert.ok(css.includes('grid-template-columns:minmax(0,1fr) minmax(0,1fr)'));assert.ok(css.includes('overflow-y:auto;overflow-x:hidden'));assert.ok(css.includes('#view-deal-map .deal-map-scroll[hidden] {display:none}'))});
+
+test('navigation scrolls beside map, states underneath',()=>{const fs=require('node:fs'),css=fs.readFileSync('styles.css','utf8');assert.ok(css.includes('.shell:has(#view-deal-map.active) > .sidebar {position:sticky;top:0;width:50%;height:100dvh;overflow-y:auto'));assert.ok(css.includes('#view-deal-map .deal-map-layout {display:flex;flex-direction:column;gap:8px}'))});
