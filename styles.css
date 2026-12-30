@@ -118,3 +118,13 @@
 
 #view-deal-map .deal-map-above {position:relative;z-index:2;margin-bottom:10px;width:100%}
 #view-deal-map .deal-map-above .deal-map-tally {position:static;width:100%;max-height:180px;overflow:auto;box-shadow:none}
+
+/* Keep the state panel alongside the map, with its own scrolling. */
+#view-deal-map .deal-map-layout {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:8px}
+#view-deal-map #dealSatelliteMap {grid-column:1;grid-row:1;min-width:0}
+#view-deal-map .deal-map-above {grid-column:2;grid-row:1;min-width:0;margin:0}
+#view-deal-map .deal-map-above .deal-map-tally {max-height:calc(100vh - 165px);overflow-y:auto;overflow-x:hidden}
+#view-deal-map .deal-map-state {padding:10px 5px;overflow-wrap:anywhere}
+#view-deal-map .deal-map-state a {font-size:clamp(13px,2vw,18px)}
+#view-deal-map #dealMapStatus,#view-deal-map #dealMapDetails {grid-column:1 / -1}
+#view-deal-map .deal-map-scroll[hidden] {display:none}
