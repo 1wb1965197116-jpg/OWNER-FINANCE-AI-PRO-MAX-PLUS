@@ -146,3 +146,6 @@
 #view-deal-map .deal-map-full-page.expanded #closeDealMapPage {display:block;align-self:flex-start;min-height:44px;margin:5px}
 #view-deal-map .deal-map-full-page.expanded #dealSatelliteMap {width:100%;height:auto !important;min-height:0 !important;flex:1}
 #openDealMapPage {min-height:44px;align-self:flex-start}
+
+#view-deal-map .deal-map-full-page.expanded #mapCenterStreetView {display:block;position:absolute;top:calc(env(safe-area-inset-top) + 6px);right:calc(env(safe-area-inset-right) + 6px);z-index:5100;min-height:44px}
+#view-deal-map .deal-map-full-page.expanded #dealSatelliteMap {touch-action:none}
