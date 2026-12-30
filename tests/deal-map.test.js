@@ -8,4 +8,4 @@ test('closed deal retains its exact property address for street view without cha
 
 test('city lookup uses geographic city centers, never street addresses',()=>{const geo=require('../deal-map-city-geo.json');assert.deepEqual(geo['CO|denver'],[39.73915,-104.9847]);assert.deepEqual(geo['TX|austin'],[30.26715,-97.74306]);assert.equal(geo['CO|123 main street'],undefined)});
 
-test('state list collapses above the map',()=>{const fs=require('node:fs'),s=fs.readFileSync('index.html','utf8'),css=fs.readFileSync('styles.css','utf8');assert.ok(s.indexOf('id="dealMapList"')<s.indexOf('id="dealSatelliteMap"'));assert.ok(css.includes('position:static;width:100%;max-height:180px'));assert.match(s,/id="deleteDealMapSamples"/)});
+test('state list collapses below the map',()=>{const fs=require('node:fs'),s=fs.readFileSync('index.html','utf8'),css=fs.readFileSync('styles.css','utf8');assert.ok(s.indexOf('id="dealMapList"')>s.indexOf('id="dealSatelliteMap"'));assert.ok(css.includes('position:static;width:100%;max-height:180px'));assert.match(s,/id="deleteDealMapSamples"/)});
