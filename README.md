@@ -145,3 +145,44 @@ No calling provider is connected by this feature. Authorized integrations can PO
 
 ### Tracked email
 Sign in, open Seller leads and use Tracked email to review and explicitly send one message. Configure `RESEND_API_KEY` with a sending key from the Resend account that owns the verified `bnsownerfinance.com` domain, `RESEND_FROM=tracking@bnsownerfinance.com`, and `APP_BASE_URL=https://owner-finance-ai-pro-max-plus.onrender.com` on the Owner Finance Render service. Keep the key private. Configuration alone does not prove the key belongs to the right Resend account or that sending works. The Deal Machine mailbox used for account resets is not automatically a Resend sender or inbox. Password reset keeps its separate `RESET_FROM_EMAIL` setting and is not tracked. Each message uses encrypted cloud workspace storage; tracking requires that secure storage be available. Open and click signals can come from proxies or scanners, not necessarily a person. Plain-text recipients may not load the pixel or follow tracked links. A provider-accepted message is not proof of delivery. When the outcome is unknown, check Resend before retrying. Activity is stored here, not in the separate tracker dashboard.
+
+
+## 25-strategy exit analysis and Exit Strategy Switcher
+
+The All Exits Comparison screen preserves the original eight investment strategies and four property-specific barn / house scenarios, and adds 17 additional exits for 25 core strategies in total:
+
+1. Wholesale
+2. Rent to Own
+3. BRRR
+4. Fix and Flip
+5. Owner Finance
+6. Buy and Hold
+7. Creative Financing & Subject-To
+8. Cash Buyer
+9. Novation Agreement
+10. Joint Venture (JV)
+11. Multifamily Conversion
+12. Short-Term / Mid-Term Rental
+13. Mortgage Note Sale
+14. Cash-Out Refinance
+15. Subdivide and Sell
+16. Ground Lease
+17. Lease with Purchase Option
+18. Portfolio Sale
+19. Commercial Conversion
+20. Auction Exit
+21. Master Lease
+22. Room-by-Room Rental
+23. Section 8 Rental
+24. Seller-Financed Land Sale
+25. Build-to-Sell
+
+The added calculations are implemented in `exit-strategy-extensions.js`, loaded after `all-exits.js` and before `app.js`. Enter assumptions under each deal's **Enter strategy, land and timing details** section. Blank required assumptions remain unknown. Multifamily conversion, subdivision and commercial conversion are gated by explicit user-entered approval checks; those checks are not legal verification.
+
+The Exit Strategy Switcher ranks eligible entered calculations by one-time cash / sale spread, monthly income, annualized planning estimate, estimated time to cash, or known upfront cash. The investor can save a selected exit and select compatible sequential phases for a planning path. It does not execute transactions, establish feasibility, or add overlapping cash flows.
+
+Conservative, realistic and optimistic sensitivity scenarios are shown side by side. The conservative case reduces sale/rent assumptions and increases costs; the optimistic case applies modest favorable adjustments. These are illustrative sensitivity tests, not appraisals, forecasts or guaranteed results. Monthly cash flow, cash proceeds, note-sale proceeds, refinance proceeds, recovered capital and project profit are different measures and must not be compared as if interchangeable.
+
+New strategy inputs are stored with each deal in the existing browser workspace record. Existing deal data is not migrated or overwritten. The extension adds a Node test file at `tests/exit-strategy-extensions.test.js`.
+
+Important: calculations are only as complete as the entered assumptions. Confirm zoning, permits, title, lender and insurance requirements, tax treatment, state-specific real-estate and consumer-finance rules, and all transaction documents with qualified professionals before acting.
