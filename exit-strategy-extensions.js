@@ -36,11 +36,11 @@
       ()=>v('multiUnits')*v('multiRent')-v('multiExpenses')-v('multiDebt'),'per month net cash flow',
       'Monthly rent from entered unit count less entered operating expenses and debt payment. Requires verified legal units, zoning, permits, building/fire compliance and realistic vacancy/maintenance assumptions.',
       {cashRequired:v('multiCost'),risk:'high'}));
-    out.push(row(labels[3],[req('average daily rate',v('strAdr'),true),req('occupancy percentage',v('strOccupancy'),true),req('monthly operating costs',v('strCosts')),req('monthly debt payment',v('strDebt'))],
+    out.push(row(labels[3],[req('average daily rate',v('strAdr'),true),req('occupancy percentage',v('strOccupancy')),req('monthly operating costs',v('strCosts')),req('monthly debt payment',v('strDebt'))],
       ()=>v('strAdr')*30*v('strOccupancy')/100-v('strCosts')-v('strDebt'),'per month estimated net',
       '30-day gross booking estimate using entered average daily rate and occupancy, less entered costs and debt. Does not establish legal short-term-rental permission; verify local rules, HOA, insurance, taxes, platform fees and seasonality.',
       {cashRequired:v('strSetupCost'),risk:'high'}));
-    out.push(row(labels[4],[req('remaining note balance',v('noteBalance'),true),req('note sale discount percentage',v('noteDiscount'),true),req('note sale costs',v('noteCosts'))],
+    out.push(row(labels[4],[req('remaining note balance',v('noteBalance'),true),req('note sale discount percentage',v('noteDiscount')),req('note sale costs',v('noteCosts'))],
       ()=>v('noteBalance')*(1-v('noteDiscount')/100)-v('noteCosts'),'one-time estimated cash proceeds',
       'Estimated lump-sum proceeds from selling a note at the entered discount, less transaction costs. Not a profit calculation; buyer due diligence, note enforceability, payment history and servicing transfer matter.',
       {cashRequired:0,risk:'medium'}));
@@ -100,7 +100,7 @@
     if(objective==='monthly') pool=eligible.filter(r=>/per month/.test(r.unit));
     else if(objective==='cash'||objective==='lowcash') pool=eligible.filter(r=>r.cashRequired!==null&&Number.isFinite(r.cashRequired)),score=r=>-r.cashRequired;
     else if(objective==='fast') pool=eligible.filter(r=>r.days!==null&&Number.isFinite(r.days)),score=r=>-r.days;
-    else if(objective==='long') {pool=eligible.filter(r=>/per month/.test(r.unit)|| (r.days!==null&&r.days>0&&/one-time/.test(r.unit)));score=r=>/per month/.test(r.unit)?r.value*12:r.value*365/r.days;}
+    else if(objective==='long') {pool=eligible.filter(r=>/per month/.test(r.unit)|| (r.days!==null&&r.days>0&&/one-time|over entered term|over lease-option term/.test(r.unit)));score=r=>/per month/.test(r.unit)?r.value*12:r.value*365/r.days;}
     else pool=eligible.filter(r=>/one-time|net proceeds|net spread|JV share|cash proceeds/.test(r.unit));
     return pool.map(r=>({row:r,score:score(r)})).sort((a,b)=>b.score-a.score).slice(0,5);
   }
