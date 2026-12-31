@@ -1,0 +1,4 @@
+'use strict';const test=require('node:test'),assert=require('node:assert/strict'),e=require('../all-exits');
+test('eight ordered strategies; missing inputs are unknown',()=>{const r=e.analyze({});assert.deepEqual(r.map(x=>x.label),e.names);assert.ok(r.every(x=>x.value===null));assert.ok(r.every(x=>x.why));});
+test('wholesale includes 70k rehab assumption, slider and retains small deal',()=>{const r=e.analyze({asking:100000,arv:190000,closing:5000},10);assert.equal(r[0].value,10000);assert.equal(e.analyze({asking:100000,arv:177000,closing:5000},10)[0].value,2000)});
+test('rental needs market rent and loan term, zero expenses stays zero',()=>{let d={asking:100000,down:20000,years:30,expenses:0,rent:1500};assert.equal(e.analyze(d)[5].value,null);d.rentcast={rent:{rent:1500}};assert.ok(e.analyze(d)[5].value>0)});
