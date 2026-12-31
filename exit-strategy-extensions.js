@@ -111,9 +111,9 @@
       {name:'Optimistic',arv:1.05,rent:1.05,repairs:.95,expenses:.95,sale:1.05,costs:.95}
     ];
     return assumptions.map(a=>{
-      const x={...base,allExitTerms:{...(base.allExitTerms||{})}};
+      const x={...base,allExitTerms:{...(base.allExitTerms||{})}};const rehabBase=api.rehabBudget(base,areas).value;x.allExitTerms.rehabOverride=String(rehabBase*a.repairs);
       const scale=(value,factor)=>{const z=n(value);return z===null?value:String(z*factor)};
-      x.arv=scale(base.arv,a.arv);x.repairs=scale(base.repairs,a.repairs);x.expenses=scale(base.expenses,a.expenses);
+      x.arv=scale(base.arv,a.arv);x.repairs=scale(rehabBase,a.repairs);x.expenses=scale(base.expenses,a.expenses);x.cashBuyerResale=scale(base.cashBuyerResale,a.sale);x.rentToOwnSale=scale(base.rentToOwnSale,a.sale);
       if(base.rentcast?.rent?.rent!=null)x.rentcast={...base.rentcast,rent:{...base.rentcast.rent,rent:n(base.rentcast.rent.rent)*a.rent}};
       for(const k of ['novationSale','jvProjectProfit','multiRent','strAdr','noteBalance','cashoutPayoff','subdivideSale','groundAnnual','leaseOptionSale','portfolioSale','commercialSale','auctionSale','masterIncome','roomRent','section8Rent','landPayment','buildSale']) if(x.allExitTerms[k]!=null)x.allExitTerms[k]=scale(x.allExitTerms[k],a.sale);
       for(const k of ['novationCosts','jvCashContribution','multiCost','strCosts','noteCosts','cashoutCosts','subdivideCosts','groundExpenses','portfolioCosts','commercialCost','auctionCosts','masterExpenses','roomExpenses','section8Expenses','landCosts','buildCost','buildOther','exitSellingCosts']) if(x.allExitTerms[k]!=null)x.allExitTerms[k]=scale(x.allExitTerms[k],a.costs);
