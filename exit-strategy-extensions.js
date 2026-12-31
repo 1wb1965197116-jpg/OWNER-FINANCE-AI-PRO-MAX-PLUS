@@ -24,11 +24,11 @@
     const gate=(key,label)=>({name:label,value:t[key]==='yes'?1:t[key]==='no'?null:null});
     const gated=(key,label)=>t[key]==='yes'?[]:[t[key]==='no'?label+' marked not permitted / not feasible':'Confirm '+label+' before treating this exit as feasible'];
     const out=[];
-    out.push(row(labels[0],[req('novation resale price',v('novationSale'),true),req('seller net proceeds',v('novationSellerNet')),req('novation transaction costs',v('novationCosts'))],
+    out.push(row(labels[0],[req('novation resale price',v('novationSale'),true),req('seller net proceeds',v('novationSellerNet')),req('novation transaction costs',v('novationCosts')),req('seller authority and novation review',t.novationApproved==='yes'?1:null)],
       ()=>v('novationSale')-v('novationSellerNet')-v('novationCosts'),'one-time net spread',
       'Resale proceeds less agreed seller net proceeds and entered transaction costs. Confirm seller authority, marketing rights, disclosures and local novation requirements.',
       {cashRequired:v('novationCash')??0,risk:'high',days:v('novationDays')}));
-    out.push(row(labels[1],[req('underlying project profit',v('jvProjectProfit')),req('JV profit share percentage',v('jvSharePct'))],
+    out.push(row(labels[1],[req('underlying project profit',v('jvProjectProfit')),req('JV profit share percentage',v('jvSharePct')),req('signed JV agreement',t.jvAgreement==='yes'?1:null)],
       ()=>v('jvProjectProfit')*v('jvSharePct')/100,'one-time JV share',
       'Your contractual percentage of the entered project profit. This is not total project profit; verify contributions, control, expenses, waterfall and written JV agreement.',
       {cashRequired:v('jvCashContribution'),days:v('jvDays'),risk:'high'}));
@@ -36,7 +36,7 @@
       ()=>v('multiUnits')*v('multiRent')-v('multiExpenses')-v('multiDebt'),'per month net cash flow',
       'Monthly rent from entered unit count less entered operating expenses and debt payment. Requires verified legal units, zoning, permits, building/fire compliance and realistic vacancy/maintenance assumptions.',
       {cashRequired:v('multiCost'),risk:'high'}));
-    out.push(row(labels[3],[req('average daily rate',v('strAdr'),true),req('occupancy percentage',v('strOccupancy')),req('monthly operating costs',v('strCosts')),req('monthly debt payment',v('strDebt'))],
+    out.push(row(labels[3],[req('average daily rate',v('strAdr'),true),req('occupancy percentage',v('strOccupancy')),req('monthly operating costs',v('strCosts')),req('monthly debt payment',v('strDebt')),req('short-term rental permission',t.strApproved==='yes'?1:null)],
       ()=>v('strAdr')*30*v('strOccupancy')/100-v('strCosts')-v('strDebt'),'per month estimated net',
       '30-day gross booking estimate using entered average daily rate and occupancy, less entered costs and debt. Does not establish legal short-term-rental permission; verify local rules, HOA, insurance, taxes, platform fees and seasonality.',
       {cashRequired:v('strSetupCost'),risk:'high'}));
@@ -52,7 +52,7 @@
       ()=>v('subdivideLots')*v('subdivideSale')-price-rehab-(closing||0)-v('subdivideCosts'),'one-time estimated net',
       'Gross lot sale proceeds less purchase, rehab, closing and entered subdivision/site costs. Requires confirmed zoning, survey, access, utilities, wetlands/flood review, subdivision approval and per-lot market support.',
       {cashRequired:price+rehab+(closing||0)+v('subdivideCosts'),risk:'high'}));
-    out.push(row(labels[7],[req('annual ground rent',v('groundAnnual'),true),req('annual land-owner expenses',v('groundExpenses')),req('lease term in years',v('groundYears'),true)],
+    out.push(row(labels[7],[req('annual ground rent',v('groundAnnual'),true),req('annual land-owner expenses',v('groundExpenses')),req('lease term in years',v('groundYears'),true),req('land-use / lease feasibility checked',t.groundApproved==='yes'?1:null)],
       ()=>v('groundAnnual')/12-v('groundExpenses')/12,'per month net ground rent',
       'Annual ground rent less entered annual owner expenses, divided by 12. Review lease term, escalations, permitted use, environmental liability, tenant improvements and reversion terms.',
       {cashRequired:0,risk:'medium'}));
@@ -64,7 +64,7 @@
       ()=>v('portfolioSale')-v('portfolioPayoff')-v('portfolioCosts'),'one-time net proceeds',
       'Portfolio sale price less entered debt payoff and selling costs. Not investment profit unless the portfolio cost basis, capital improvements, taxes and all liabilities are also included.',
       {cashRequired:0,risk:'high'}));
-    out.push(row(labels[10],[req('purchase price',price,true),req('rehab budget',rehab),req('closing costs',closing),req('commercial conversion resale value',v('commercialSale'),true),req('commercial conversion cost',v('commercialCost')),req('commercial approval',t.commercialApproved==='yes'?1:null),req('selling costs',selling??0)],
+    out.push(row(labels[10],[req('purchase price',price,true),req('rehab budget',rehab),req('closing costs',closing),req('commercial conversion resale value',v('commercialSale'),true),req('commercial conversion cost',v('commercialCost')),req('commercial approval',t.commercialApproved==='yes'?1:null),req('selling costs',selling)],
       ()=>v('commercialSale')-price-rehab-(closing||0)-v('commercialCost')-(selling||0),'one-time estimated net',
       'Projected sale proceeds less purchase, rehab, closing, conversion and selling costs. Requires written confirmation of zoning/use, permits, code, parking, utilities, accessibility, environmental and lender/insurance requirements.',
       {cashRequired:price+rehab+(closing||0)+v('commercialCost'),risk:'high'}));
@@ -72,15 +72,15 @@
       ()=>v('auctionSale')-price-rehab-(closing||0)-v('auctionCosts'),'one-time estimated net',
       'Auction price less purchase, rehab, closing and auction costs. Auction price, reserve, buyer premium, cancellation terms, title and closing timing are not guaranteed.',
       {cashRequired:price+rehab+(closing||0)+v('auctionCosts'),days:v('auctionDays'),risk:'high'}));
-    out.push(row(labels[12],[req('monthly sublease income',v('masterIncome'),true),req('monthly master lease payment',v('masterRent')),req('monthly operating expenses',v('masterExpenses'))],
+    out.push(row(labels[12],[req('monthly sublease income',v('masterIncome'),true),req('monthly master lease payment',v('masterRent')),req('monthly operating expenses',v('masterExpenses')),req('written landlord consent',t.masterConsent==='yes'?1:null)],
       ()=>v('masterIncome')-v('masterRent')-v('masterExpenses'),'per month net spread',
       'Sublease income less master lease rent and entered operating costs. Requires landlord consent, lawful subletting, local occupancy compliance, insurance and a positive spread after vacancy and management.',
       {cashRequired:v('masterUpfront'),risk:'high'}));
-    out.push(row(labels[13],[req('number of rentable rooms',v('roomCount'),true),req('monthly rent per room',v('roomRent')),req('monthly shared operating costs',v('roomExpenses')),req('monthly debt payment',v('roomDebt'))],
+    out.push(row(labels[13],[req('number of rentable rooms',v('roomCount'),true),req('monthly rent per room',v('roomRent')),req('monthly shared operating costs',v('roomExpenses')),req('monthly debt payment',v('roomDebt')),req('room rental / occupancy approval',t.roomApproved==='yes'?1:null)],
       ()=>v('roomCount')*v('roomRent')-v('roomExpenses')-v('roomDebt'),'per month net cash flow',
       'Room rent total less entered shared expenses and debt payment. Verify legal occupancy, rooming-house rules, fire safety, egress, parking, insurance and local rental licensing.',
       {cashRequired:v('roomSetup'),risk:'high'}));
-    out.push(row(labels[14],[req('approved voucher monthly rent',v('section8Rent'),true),req('monthly operating expenses',v('section8Expenses')),req('monthly debt payment',v('section8Debt'))],
+    out.push(row(labels[14],[req('approved voucher monthly rent',v('section8Rent'),true),req('monthly operating expenses',v('section8Expenses')),req('monthly debt payment',v('section8Debt')),req('housing authority / program eligibility',t.section8Approved==='yes'?1:null)],
       ()=>v('section8Rent')-v('section8Expenses')-v('section8Debt'),'per month net cash flow',
       'Entered contract rent less operating expenses and debt payment. Voucher eligibility, rent reasonableness, inspection, payment standards, tenant portion and local housing authority approval must be confirmed.',
       {cashRequired:0,risk:'medium'}));
@@ -88,10 +88,11 @@
       ()=>v('landDown')+v('landPayment')*v('landMonths')-price-(closing||0)-v('landCosts'),'rough cash received over entered term',
       'Down payment plus scheduled payments over the entered term less land acquisition, closing and entered costs. Not profit; unpaid principal, balloon, default, lien priority, servicing and tax treatment remain.',
       {cashRequired:price+(closing||0)+v('landCosts'),risk:'high'}));
-    out.push(row(labels[16],[req('purchase price',price,true),req('rehab budget',rehab),req('closing costs',closing),req('completed build sale price',v('buildSale'),true),req('construction budget',v('buildCost')),req('other project costs',v('buildOther')),req('estimated build days',v('buildDays'))],
+    out.push(row(labels[16],[req('purchase price',price,true),req('rehab budget',rehab),req('closing costs',closing),req('completed build sale price',v('buildSale'),true),req('construction budget',v('buildCost')),req('other project costs',v('buildOther')),req('estimated build days',v('buildDays')),req('site, zoning and building approvals',t.buildApproved==='yes'?1:null)],
       ()=>v('buildSale')-price-rehab-(closing||0)-v('buildCost')-v('buildOther')-(selling||0),'one-time estimated net',
       'Projected sale price less acquisition, rehab, closing, construction, other project and selling costs. Requires site, zoning, permits, plans, contractor pricing, utilities, financing and schedule validation.',
       {cashRequired:price+rehab+(closing||0)+v('buildCost')+v('buildOther'),days:v('buildDays'),risk:'high'}));
+    for(const [idx,key,label] of [[0,'novationApproved','Novation seller authority / documents'],[1,'jvAgreement','Written JV agreement'],[3,'strApproved','Short-term rental permission'],[7,'groundApproved','Ground lease land-use approval'],[12,'masterConsent','Written landlord consent'],[13,'roomApproved','Room-rental / occupancy approval'],[14,'section8Approved','Housing authority / program eligibility'],[16,'buildApproved','Build site / zoning / building approvals']]) if(t[key]==='no'){out[idx].value=null;out[idx].eligible=false;out[idx].missing=[label+' marked not approved'];}
     return out;
   }
   function rank(rows,objective){
