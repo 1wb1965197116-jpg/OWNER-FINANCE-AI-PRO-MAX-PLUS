@@ -151,3 +151,15 @@
 #view-deal-map .deal-map-full-page.expanded #dealSatelliteMap {touch-action:none}
 
 #view-deal-map .deal-map-full-page.expanded #dropStreetPin {display:block;position:absolute;top:calc(env(safe-area-inset-top) + 56px);right:calc(env(safe-area-inset-right) + 6px);z-index:5100;min-height:44px}
+
+/* 25-strategy exit analysis */
+.exit-switcher,.exit-scenario-bands{margin:14px 0;padding:12px;border:1px solid var(--line,#d7deea);border-radius:12px;background:var(--panel,#fff)}
+.exit-switcher summary,.exit-scenario-bands summary{cursor:pointer;font-weight:700;padding:5px 0}
+.exit-switcher label{display:block;margin:10px 0;font-weight:600}
+.exit-switcher select{display:block;width:100%;max-width:520px;min-height:42px;margin-top:6px;padding:8px;border:1px solid var(--line,#cbd5e1);border-radius:8px;background:var(--panel,#fff);color:inherit}
+.exit-switcher select[multiple]{min-height:128px}
+.exit-switcher-results{margin:10px 0;padding:8px 12px;border-radius:8px;background:var(--surface,#f5f7fb)}
+.exit-switcher-results p{margin:7px 0}
+.exit-scenario-bands .tablewrap{overflow-x:auto}
+.exit-scenario-bands table{min-width:680px}
+.exit-scenario-bands td,.exit-scenario-bands th{padding:8px;text-align:left;vertical-align:top}
