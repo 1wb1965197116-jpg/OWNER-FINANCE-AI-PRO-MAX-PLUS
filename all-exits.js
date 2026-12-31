@@ -7,8 +7,15 @@
   const m=address.trim().match(/,\s*([^,]+),\s*([A-Za-z]{2})(?:\s+\d{5}(?:-\d{4})?)?\s*$/);
   return m?m[1].trim().toLowerCase().replace(/\s+/g,' ')+'|'+m[2].toUpperCase():null;
  }
+ function rehabBudget(d={},areas={}){
+  const override=number(d.allExitTerms?.rehabOverride), recorded=number(d.repairs), area=number((areas[areaKey(d.address)]||{}).rehab);
+  if(override!==null&&override>=0)return {value:override,source:'deal override'};
+  if(recorded!==null&&recorded>=0&&recorded!==70000)return {value:recorded,source:'existing deal repair amount'};
+  if(area!==null&&area>=0)return {value:area,source:'entered town and state budget'};
+  return {value:70000,source:'$70,000 budget-high default'};
+ }
  function analyze(d={},fee=10,areaRates={}){
-  const price=number(d.asking),arv=number(d.arv),repairs=number(d.repairs)??70000,closing=number(d.closing),rate=number(d.rate)??7,down=number(d.down),expenses=number(d.expenses),rent=number(d.rentcast?.rent?.rent),hold=number(d.holdDays),refi=number(d.refiPercent),rtoSale=number(d.rentToOwnSale),rtoMonths=number(d.rentToOwnMonths),cashSale=number(d.cashBuyerResale),years=number(d.years),terms=d.allExitTerms||{};
+  const price=number(d.asking),arv=number(d.arv),repairs=rehabBudget(d,areaRates).value,closing=number(d.closing),rate=number(d.rate)??7,down=number(d.down),expenses=number(d.expenses),rent=number(d.rentcast?.rent?.rent),hold=number(d.holdDays),refi=number(d.refiPercent),rtoSale=number(d.rentToOwnSale),rtoMonths=number(d.rentToOwnMonths),cashSale=number(d.cashBuyerResale),years=number(d.years),terms=d.allExitTerms||{};
   const t=k=>number(terms[k]);
   const vals={price,arv,repairs,closing,rate,down,expenses,rent,hold,refi,rtoSale,rtoMonths,cashSale,years,ownerSale:t('ownerSale'),ownerDown:t('ownerDown'),ownerPayment:t('ownerPayment'),ownerMonths:t('ownerMonths'),creativeDown:t('creativeDown'),creativePayment:t('creativePayment'),creativeMonths:t('creativeMonths'),wholesaleDays:t('wholesaleDays'),cashDays:t('cashDays'),ownerDays:t('ownerDays'),creativeDays:t('creativeDays')};
   const labels={price:'purchase price',arv:'after-repair value',repairs:'rehab budget',closing:'closing costs',rate:'interest rate',down:'down payment',expenses:'monthly operating costs',rent:'area rent estimate',hold:'hold days',refi:'refinance percentage',rtoSale:'rent-to-own sale price',rtoMonths:'rent-to-own term',cashSale:'cash buyer sale price',years:'loan term',ownerSale:'owner-finance sale price',ownerDown:'buyer down payment',ownerPayment:'buyer monthly payment',ownerMonths:'payment months',creativeDown:'creative acquisition down payment',creativePayment:'creative monthly debt payment',creativeMonths:'hold months'};
@@ -57,5 +64,5 @@
    conversionBarn()
   ];
  }
- const api={analyze,names,areaKey};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.AllExits=api;
+ const api={analyze,names,areaKey,rehabBudget};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.AllExits=api;
 })(typeof window==='undefined'?globalThis:window);
