@@ -2,7 +2,12 @@
 (function(root){
  const number=v=>v==null||String(v).trim()===''||!Number.isFinite(Number(v))?null:Number(v);
  const names=['Wholesale','Rent to Own','BRRR','Fix and Flip','Owner Finance','Buy and Hold','Creative Financing & Subject-To','Cash Buyer','Barn / Outbuilding','Small 2–3 Bedroom House','Live in Main House, Rent Back House','Conversion-Ready Barn: Sell Main House'];
- function analyze(d={},fee=10){
+ function areaKey(address){
+  if(typeof address!=='string')return null;
+  const m=address.trim().match(/,\s*([^,]+),\s*([A-Za-z]{2})(?:\s+\d{5}(?:-\d{4})?)?\s*$/);
+  return m?m[1].trim().toLowerCase().replace(/\s+/g,' ')+'|'+m[2].toUpperCase():null;
+ }
+ function analyze(d={},fee=10,areaRates={}){
   const price=number(d.asking),arv=number(d.arv),repairs=number(d.repairs)??70000,closing=number(d.closing),rate=number(d.rate)??7,down=number(d.down),expenses=number(d.expenses),rent=number(d.rentcast?.rent?.rent),hold=number(d.holdDays),refi=number(d.refiPercent),rtoSale=number(d.rentToOwnSale),rtoMonths=number(d.rentToOwnMonths),cashSale=number(d.cashBuyerResale),years=number(d.years),terms=d.allExitTerms||{};
   const t=k=>number(terms[k]);
   const vals={price,arv,repairs,closing,rate,down,expenses,rent,hold,refi,rtoSale,rtoMonths,cashSale,years,ownerSale:t('ownerSale'),ownerDown:t('ownerDown'),ownerPayment:t('ownerPayment'),ownerMonths:t('ownerMonths'),creativeDown:t('creativeDown'),creativePayment:t('creativePayment'),creativeMonths:t('creativeMonths'),wholesaleDays:t('wholesaleDays'),cashDays:t('cashDays'),ownerDays:t('ownerDays'),creativeDays:t('creativeDays')};
@@ -22,7 +27,7 @@
    return {label,value:reason?null:(rental?rent-expenses:build),unit:rental?'estimated monthly rent less entered operating costs; not profit':'estimated construction cost only',missing:reason?[reason]:[],days:null,why:`Planning assumption: $${rate}/sq ft × ${size>0?size+' sq ft':'unknown size'} = ${build===null?'unknown build cost':'$'+build.toLocaleString()+' construction cost'}. Lot: ${lot>0?lot+' sq ft':'unknown'}. Local zoning and approval, lot size and setbacks must be checked by you. Not proof of permission or feasibility; excludes land, site work, utilities, permits, design, financing, taxes and other costs. ${rental?'Owner lives in main house; back-house rent less entered operating costs excludes financing and vacancy unless included; this is not a complete return.':''}${saleText}`};
   }
   function conversionBarn(){
-   const size=t('barnSqft'),living=t('barnLivingSqft'),ready=t('barnReadyExtra'),conversionRate=t('barnConversionCostRate'),quoteRate=t('barnConversionQuoteRate');
+   const size=t('barnSqft'),living=t('barnLivingSqft'),ready=t('barnReadyExtra'),key=areaKey(d.address),area=key&&areaRates[key]||{},costOverride=t('barnConversionCostRate'),quoteOverride=t('barnConversionQuoteRate'),areaCost=number(area.cost),areaQuote=number(area.quote),conversionRate=costOverride!==null&&costOverride>=0?costOverride:areaCost!==null&&areaCost>=0?areaCost:null,quoteRate=quoteOverride!==null&&quoteOverride>=0?quoteOverride:areaQuote!==null&&areaQuote>=0?areaQuote:null;
    const shell=size!==null&&size>0?size*150:null;
    const base=land(names[8],'barn',150);
    const missing=[];
@@ -35,7 +40,7 @@
    const later=living!==null&&living>0&&size!==null&&living<=size&&conversionRate!==null&&conversionRate>=0?living*conversionRate:null;
    const fmt=n=>n===null?'unknown':'$'+n.toLocaleString();
    return {label:names[11],value:status?null:shell+ready+later,unit:'estimated shell plus later conversion cost, not profit',missing:status?[status]:[],days:null,
-    why:`Potential selling point for the main house: a barn shell planned for possible future conversion into an open-plan two-bedroom studio, with two bedrooms, a combined kitchen, dining and living space, and a bathroom, not a promise of permission or a guaranteed sale. Shell assumption $150/sq ft × ${size>0?size+' sq ft':'unknown size'} = ${fmt(shell)}; conversion-ready upgrades = ${fmt(ready)} (enter a professional estimate); later conversion cost at ${conversionRate!==null&&conversionRate>=0?fmt(conversionRate)+'/sq ft':'unknown local rate'} × ${living>0?living+' sq ft of living space':'unknown living-space footprint'} = ${fmt(later)}; estimated total = ${status?'unknown pending checks and inputs':fmt(shell+ready+later)}. Conversion estimate is separate from the initial shell and may be paid later by a buyer. Optional offer: William can do the conversion after the buyer purchases the house, subject to agreement and required approvals. William's conversion charge: ${quoteRate!==null&&quoteRate>=0&&size!==null&&size>0?fmt(quoteRate)+' per sq ft × '+size+' sq ft barn footprint = '+fmt(quoteRate*size):'unknown; enter his per-square-foot rate and barn footprint'} (separate from estimated cost, not added to project costs). Check lot size, setbacks, structure, local zoning and all approvals before claiming conversion is possible; shell, readiness design and two-bedroom layout fit must be verified by a qualified professional; check permits and local approvals. Estimates exclude unentered site work, utilities, permit and design fees, financing, taxes and other costs; local quotes may be higher.`};
+    why:`Rate area: ${key||'unknown; address must include town and two-letter state'}. Conversion cost rate source: ${costOverride!==null&&costOverride>=0?'deal override':conversionRate!==null?'entered area rate':'unknown'}. William quote rate source: ${quoteOverride!==null&&quoteOverride>=0?'deal override':quoteRate!==null?'entered area rate':'unknown'}. Potential selling point for the main house: a barn shell planned for possible future conversion into an open-plan two-bedroom studio, with two bedrooms, a combined kitchen, dining and living space, and a bathroom, not a promise of permission or a guaranteed sale. Shell assumption $150/sq ft × ${size>0?size+' sq ft':'unknown size'} = ${fmt(shell)}; conversion-ready upgrades = ${fmt(ready)} (enter a professional estimate); later conversion cost at ${conversionRate!==null&&conversionRate>=0?fmt(conversionRate)+'/sq ft':'unknown local rate'} × ${living>0?living+' sq ft of living space':'unknown living-space footprint'} = ${fmt(later)}; estimated total = ${status?'unknown pending checks and inputs':fmt(shell+ready+later)}. Conversion estimate is separate from the initial shell and may be paid later by a buyer. Optional offer: William can do the conversion after the buyer purchases the house, subject to agreement and required approvals. William's conversion charge: ${quoteRate!==null&&quoteRate>=0&&size!==null&&size>0?fmt(quoteRate)+' per sq ft × '+size+' sq ft barn footprint = '+fmt(quoteRate*size):'unknown; enter his per-square-foot rate and barn footprint'} (separate from estimated cost, not added to project costs). Check lot size, setbacks, structure, local zoning and all approvals before claiming conversion is possible; shell, readiness design and two-bedroom layout fit must be verified by a qualified professional; check permits and local approvals. Estimates exclude unentered site work, utilities, permit and design fees, financing, taxes and other costs; local quotes may be higher.`};
   }
   return [
    make(names[0],['price','arv','closing'],()=>Math.min(price*fee/100,arv-price-repairs-closing),'one-time','Assignment fee capped by the estimated available spread; no buyer or fee is guaranteed.',vals.wholesaleDays),
@@ -52,5 +57,5 @@
    conversionBarn()
   ];
  }
- const api={analyze,names};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.AllExits=api;
+ const api={analyze,names,areaKey};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.AllExits=api;
 })(typeof window==='undefined'?globalThis:window);
