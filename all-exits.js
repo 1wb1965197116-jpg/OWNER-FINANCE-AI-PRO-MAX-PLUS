@@ -1,7 +1,7 @@
 'use strict';
 (function(root){
  const number=v=>v==null||String(v).trim()===''||!Number.isFinite(Number(v))?null:Number(v);
- const names=['Wholesale','Rent to Own','BRRR','Fix and Flip','Owner Finance','Buy and Hold','Creative Financing & Subject-To','Cash Buyer'];
+ const names=['Wholesale','Rent to Own','BRRR','Fix and Flip','Owner Finance','Buy and Hold','Creative Financing & Subject-To','Cash Buyer','Barn / Outbuilding','Small 2–3 Bedroom House','Live in Main House, Rent Back House'];
  function analyze(d={},fee=10){
   const price=number(d.asking),arv=number(d.arv),repairs=number(d.repairs)??70000,closing=number(d.closing),rate=number(d.rate)??7,down=number(d.down),expenses=number(d.expenses),rent=number(d.rentcast?.rent?.rent),hold=number(d.holdDays),refi=number(d.refiPercent),rtoSale=number(d.rentToOwnSale),rtoMonths=number(d.rentToOwnMonths),cashSale=number(d.cashBuyerResale),years=number(d.years),terms=d.allExitTerms||{};
   const t=k=>number(terms[k]);
@@ -9,6 +9,18 @@
   const labels={price:'purchase price',arv:'after-repair value',repairs:'rehab budget',closing:'closing costs',rate:'interest rate',down:'down payment',expenses:'monthly operating costs',rent:'area rent estimate',hold:'hold days',refi:'refinance percentage',rtoSale:'rent-to-own sale price',rtoMonths:'rent-to-own term',cashSale:'cash buyer sale price',years:'loan term',ownerSale:'owner-finance sale price',ownerDown:'buyer down payment',ownerPayment:'buyer monthly payment',ownerMonths:'payment months',creativeDown:'creative acquisition down payment',creativePayment:'creative monthly debt payment',creativeMonths:'hold months'};
   const mortgage=()=>{const principal=Math.max(0,price-down),n=years*12,r=rate/1200;return r===0?principal/n:principal*r/(1-Math.pow(1+r,-n))};
   const make=(label,req,fn,unit,why,days)=>{const missing=req.filter(k=>vals[k]===null||(k==='years'&&vals[k]<=0)).map(k=>labels[k]);return {label,value:missing.length?null:fn(),unit,missing,why,days:days!=null&&days>=0?days:null}};
+  function land(label,prefix,rate,rental=false){
+   const lot=t('landLotSqft'), size=t(prefix+'Sqft'), rent=t('backRent'), expenses=t('backExpenses');
+   const checks=[['lot size',lot!==null&&lot>0],['structure square footage',size!==null&&size>0],['lot and setbacks checked',terms[prefix+'Fit']==='yes'],['local zoning and approvals checked',terms[prefix+'Zoning']==='yes']];
+   if(rental) checks.push(['back-house monthly rent',rent!==null&&rent>=0],['back-house monthly operating costs',expenses!==null&&expenses>=0]);
+   const missing=checks.filter(x=>!x[1]).map(x=>x[0]);
+   const declined=terms[prefix+'Fit']==='no'||terms[prefix+'Zoning']==='no'||(lot!==null&&size!==null&&size>lot);
+   const reason=declined?'Not currently feasible based on your checks.':missing.length?'Unknown: '+missing.join(', '):null;
+   const build=size!==null&&size>0?size*rate:null;
+   const sale=t('houseSale'), extra=t('houseExtraCosts');
+   const saleText=prefix==='house'? (sale!==null&&sale>=0&&extra!==null&&extra>=0&&price!==null&&price>=0&&build!==null&&!reason ? ' Whole-property sale price less purchase, build and entered additional costs: $'+(sale-price-build-extra).toLocaleString()+'. Not profit; excludes unentered costs.' : ' Whole-property sale scenario unknown: enter purchase price, projected sale price and additional costs, and complete checks.') : '';
+   return {label,value:reason?null:(rental?rent-expenses:build),unit:rental?'estimated monthly rent less entered operating costs; not profit':'estimated construction cost only',missing:reason?[reason]:[],days:null,why:`Planning assumption: $${rate}/sq ft × ${size>0?size+' sq ft':'unknown size'} = ${build===null?'unknown build cost':'$'+build.toLocaleString()+' construction cost'}. Lot: ${lot>0?lot+' sq ft':'unknown'}. Local zoning and approval, lot size and setbacks must be checked by you. Not proof of permission or feasibility; excludes land, site work, utilities, permits, design, financing, taxes and other costs. ${rental?'Owner lives in main house; back-house rent less entered operating costs excludes financing and vacancy unless included; this is not a complete return.':''}${saleText}`};
+  }
   return [
    make(names[0],['price','arv','closing'],()=>Math.min(price*fee/100,arv-price-repairs-closing),'one-time','Assignment fee capped by the estimated available spread; no buyer or fee is guaranteed.',vals.wholesaleDays),
    make(names[1],['price','repairs','closing','down','rate','years','rent','expenses','rtoSale','rtoMonths'],()=>rtoSale-price-repairs-closing+(rent-expenses-mortgage())*rtoMonths,'rough cash before loan payoff','Sale spread plus estimated rent less operating costs and loan payments. Loan payoff, selling costs and taxes are not included, so this is not profit.',rtoMonths===null?null:rtoMonths*365/12),
@@ -17,7 +29,10 @@
    make(names[4],['price','repairs','closing','ownerDown','ownerPayment','ownerMonths'],()=>vals.ownerDown+vals.ownerPayment*vals.ownerMonths-price-repairs-closing,'rough cash before financing costs','Buyer down payment plus payments less purchase, rehab and closing costs; financing, servicing, defaults and taxes are not included, so this is not profit.',vals.ownerDays),
    make(names[5],['price','down','rate','years','rent','expenses'],()=>rent-expenses-mortgage(),'per month','Area rent estimate less entered operating costs and estimated principal and interest; excludes unentered expenses.',null),
    make(names[6],['rent','expenses','creativePayment'],()=>rent-expenses-vals.creativePayment,'per month','Area rent less operating costs and entered monthly loan payment; excludes unentered costs and upfront cash. Subject-to requires loan and insurance review.',vals.creativeDays),
-   make(names[7],['price','repairs','closing','cashSale'],()=>cashSale-price-repairs-closing,'one-time','Cash buyer sale price less purchase, rehab and closing costs; excludes unentered costs and a buyer is not guaranteed.',vals.cashDays)
+   make(names[7],['price','repairs','closing','cashSale'],()=>cashSale-price-repairs-closing,'one-time','Cash buyer sale price less purchase, rehab and closing costs; excludes unentered costs and a buyer is not guaranteed.',vals.cashDays),
+   land(names[8],'barn',150),
+   land(names[9],'house',350),
+   land(names[10],'house',350,true)
   ];
  }
  const api={analyze,names};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.AllExits=api;
