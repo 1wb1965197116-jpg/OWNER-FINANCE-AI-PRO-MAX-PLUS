@@ -14,13 +14,21 @@
   if(area!==null&&area>=0)return {value:area,source:'entered town and state budget'};
   return {value:70000,source:'$70,000 budget-high default'};
  }
+ function rehabBreakdown(d={},areas={}){
+  const budget=rehabBudget(d,areas), area=areas[areaKey(d.address)]||{}, dealExpected=number(d.allExitTerms?.rehabExpectedOverride), areaExpected=number(area.rehabExpected);
+  let expected=null,source='unknown';
+  if(dealExpected!==null&&dealExpected>=0){expected=dealExpected;source='deal expected-work override'}
+  else if(areaExpected!==null&&areaExpected>=0){expected=areaExpected;source='entered town and state expected work'}
+  else if(budget.source==='$70,000 budget-high default'){expected=50000;source='William’s default planning assumption'}
+  return {budget,expected,expectedSource:source,contingency:expected!==null&&expected<=budget.value?budget.value-expected:null,overBudget:expected!==null&&expected>budget.value};
+ }
  function analyze(d={},fee=10,areaRates={}){
   const price=number(d.asking),arv=number(d.arv),repairs=rehabBudget(d,areaRates).value,closing=number(d.closing),rate=number(d.rate)??7,down=number(d.down),expenses=number(d.expenses),rent=number(d.rentcast?.rent?.rent),hold=number(d.holdDays),refi=number(d.refiPercent),rtoSale=number(d.rentToOwnSale),rtoMonths=number(d.rentToOwnMonths),cashSale=number(d.cashBuyerResale),years=number(d.years),terms=d.allExitTerms||{};
   const t=k=>number(terms[k]);
   const vals={price,arv,repairs,closing,rate,down,expenses,rent,hold,refi,rtoSale,rtoMonths,cashSale,years,ownerSale:t('ownerSale'),ownerDown:t('ownerDown'),ownerPayment:t('ownerPayment'),ownerMonths:t('ownerMonths'),creativeDown:t('creativeDown'),creativePayment:t('creativePayment'),creativeMonths:t('creativeMonths'),wholesaleDays:t('wholesaleDays'),cashDays:t('cashDays'),ownerDays:t('ownerDays'),creativeDays:t('creativeDays')};
   const labels={price:'purchase price',arv:'after-repair value',repairs:'rehab budget',closing:'closing costs',rate:'interest rate',down:'down payment',expenses:'monthly operating costs',rent:'area rent estimate',hold:'hold days',refi:'refinance percentage',rtoSale:'rent-to-own sale price',rtoMonths:'rent-to-own term',cashSale:'cash buyer sale price',years:'loan term',ownerSale:'owner-finance sale price',ownerDown:'buyer down payment',ownerPayment:'buyer monthly payment',ownerMonths:'payment months',creativeDown:'creative acquisition down payment',creativePayment:'creative monthly debt payment',creativeMonths:'hold months'};
   const mortgage=()=>{const principal=Math.max(0,price-down),n=years*12,r=rate/1200;return r===0?principal/n:principal*r/(1-Math.pow(1+r,-n))};
-  const make=(label,req,fn,unit,why,days)=>{const missing=req.filter(k=>vals[k]===null||(k==='years'&&vals[k]<=0)).map(k=>labels[k]);return {label,value:missing.length?null:fn(),unit,missing,why,days:days!=null&&days>=0?days:null}};
+  const make=(label,req,fn,unit,why,days)=>{const missing=req.filter(k=>vals[k]===null||(k==='years'&&vals[k]<=0)).map(k=>labels[k]);const usesRehab=req.includes('repairs')||label===names[0];const budget=rehabBudget(d,areaRates);why+=usesRehab?' Rehab used: $'+budget.value.toLocaleString()+' total ('+budget.source+'), including any contingency.':' This calculation does not use the rehab budget.';return {label,value:missing.length?null:fn(),unit,missing,why,days:days!=null&&days>=0?days:null}};
   function land(label,prefix,rate,rental=false){
    const lot=t('landLotSqft'), size=t(prefix+'Sqft'), rent=t('backRent'), expenses=t('backExpenses');
    const checks=[['lot size',lot!==null&&lot>0],['structure square footage',size!==null&&size>0],['lot and setbacks checked',terms[prefix+'Fit']==='yes'],['local zoning and approvals checked',terms[prefix+'Zoning']==='yes']];
@@ -58,11 +66,11 @@
    make(names[5],['price','down','rate','years','rent','expenses'],()=>rent-expenses-mortgage(),'per month','Area rent estimate less entered operating costs and estimated principal and interest; excludes unentered expenses.',null),
    make(names[6],['rent','expenses','creativePayment'],()=>rent-expenses-vals.creativePayment,'per month','Area rent less operating costs and entered monthly loan payment; excludes unentered costs and upfront cash. Subject-to requires loan and insurance review.',vals.creativeDays),
    make(names[7],['price','repairs','closing','cashSale'],()=>cashSale-price-repairs-closing,'one-time','Cash buyer sale price less purchase, rehab and closing costs; excludes unentered costs and a buyer is not guaranteed.',vals.cashDays),
-   land(names[8],'barn',150),
-   land(names[9],'house',350),
-   land(names[10],'house',350,true),
-   conversionBarn()
+   {...land(names[8],'barn',150),why:land(names[8],'barn',150).why+' This calculation does not use the rehab budget.'},
+   {...land(names[9],'house',350),why:land(names[9],'house',350).why+' This calculation does not use the rehab budget.'},
+   {...land(names[10],'house',350,true),why:land(names[10],'house',350,true).why+' This calculation does not use the rehab budget.'},
+   {...conversionBarn(),why:conversionBarn().why+' This calculation does not use the rehab budget.'}
   ];
  }
- const api={analyze,names,areaKey,rehabBudget};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.AllExits=api;
+ const api={analyze,names,areaKey,rehabBudget,rehabBreakdown};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.AllExits=api;
 })(typeof window==='undefined'?globalThis:window);
