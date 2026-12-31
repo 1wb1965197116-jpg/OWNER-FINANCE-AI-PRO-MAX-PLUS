@@ -1,7 +1,7 @@
 'use strict';
 (function(root){
  const number=v=>v==null||String(v).trim()===''||!Number.isFinite(Number(v))?null:Number(v);
- const names=['Wholesale','Rent to Own','BRRR','Fix and Flip','Owner Finance','Buy and Hold','Creative Financing & Subject-To','Cash Buyer','Barn / Outbuilding','Small 2–3 Bedroom House','Live in Main House, Rent Back House'];
+ const names=['Wholesale','Rent to Own','BRRR','Fix and Flip','Owner Finance','Buy and Hold','Creative Financing & Subject-To','Cash Buyer','Barn / Outbuilding','Small 2–3 Bedroom House','Live in Main House, Rent Back House','Conversion-Ready Barn: Sell Main House'];
  function analyze(d={},fee=10){
   const price=number(d.asking),arv=number(d.arv),repairs=number(d.repairs)??70000,closing=number(d.closing),rate=number(d.rate)??7,down=number(d.down),expenses=number(d.expenses),rent=number(d.rentcast?.rent?.rent),hold=number(d.holdDays),refi=number(d.refiPercent),rtoSale=number(d.rentToOwnSale),rtoMonths=number(d.rentToOwnMonths),cashSale=number(d.cashBuyerResale),years=number(d.years),terms=d.allExitTerms||{};
   const t=k=>number(terms[k]);
@@ -21,6 +21,22 @@
    const saleText=prefix==='house'? (sale!==null&&sale>=0&&extra!==null&&extra>=0&&price!==null&&price>=0&&build!==null&&!reason ? ' Whole-property sale price less purchase, build and entered additional costs: $'+(sale-price-build-extra).toLocaleString()+'. Not profit; excludes unentered costs.' : ' Whole-property sale scenario unknown: enter purchase price, projected sale price and additional costs, and complete checks.') : '';
    return {label,value:reason?null:(rental?rent-expenses:build),unit:rental?'estimated monthly rent less entered operating costs; not profit':'estimated construction cost only',missing:reason?[reason]:[],days:null,why:`Planning assumption: $${rate}/sq ft × ${size>0?size+' sq ft':'unknown size'} = ${build===null?'unknown build cost':'$'+build.toLocaleString()+' construction cost'}. Lot: ${lot>0?lot+' sq ft':'unknown'}. Local zoning and approval, lot size and setbacks must be checked by you. Not proof of permission or feasibility; excludes land, site work, utilities, permits, design, financing, taxes and other costs. ${rental?'Owner lives in main house; back-house rent less entered operating costs excludes financing and vacancy unless included; this is not a complete return.':''}${saleText}`};
   }
+  function conversionBarn(){
+   const size=t('barnSqft'),ready=t('barnReadyExtra'),quote=t('barnConversionQuote');
+   const shell=size!==null&&size>0?size*150:null;
+   const base=land(names[8],'barn',150);
+   const missing=[];
+   if(base.value===null)missing.push(...base.missing);
+   if(ready===null||ready<0)missing.push('conversion-ready shell upgrade cost');
+   if(terms.barnConversionZoning!=='yes')missing.push('living-space conversion zoning and local approvals');
+   if(terms.barnReadyDesign!=='yes')missing.push('conversion-ready design verified by qualified professional');
+   const no=terms.barnConversionZoning==='no'||terms.barnReadyDesign==='no'||base.missing.some(x=>x.startsWith('Not currently'));
+   const status=no?'Not currently feasible based on your checks.':missing.length?'Unknown: '+missing.join(', '):null;
+   const later=size!==null&&size>0?size*375:null;
+   const fmt=n=>n===null?'unknown':'$'+n.toLocaleString();
+   return {label:names[11],value:status?null:shell+ready+later,unit:'estimated shell plus later conversion cost, not profit',missing:status?[status]:[],days:null,
+    why:`Potential selling point for the main house: a barn shell planned for possible future living-space conversion, not a promise of permission or a guaranteed sale. Shell assumption $150/sq ft × ${size>0?size+' sq ft':'unknown size'} = ${fmt(shell)}; conversion-ready upgrades = ${fmt(ready)} (enter a professional estimate); later conversion assumption $375/sq ft = ${fmt(later)}; estimated total = ${status?'unknown pending checks and inputs':fmt(shell+ready+later)}. Conversion estimate is separate from the initial shell and may be paid later by a buyer. Optional offer: William can do the conversion after the buyer purchases the house, subject to agreement and required approvals. William's conversion charge: ${quote!==null&&quote>=0?fmt(quote):'unknown; enter his quote'} (separate from estimated cost, not added to project costs). Check lot size, setbacks, structure, local zoning and all approvals before claiming conversion is possible; shell and readiness design must be verified by a qualified professional. Estimates exclude unentered site work, utilities, permit and design fees, financing, taxes and other costs; local quotes may be higher.`};
+  }
   return [
    make(names[0],['price','arv','closing'],()=>Math.min(price*fee/100,arv-price-repairs-closing),'one-time','Assignment fee capped by the estimated available spread; no buyer or fee is guaranteed.',vals.wholesaleDays),
    make(names[1],['price','repairs','closing','down','rate','years','rent','expenses','rtoSale','rtoMonths'],()=>rtoSale-price-repairs-closing+(rent-expenses-mortgage())*rtoMonths,'rough cash before loan payoff','Sale spread plus estimated rent less operating costs and loan payments. Loan payoff, selling costs and taxes are not included, so this is not profit.',rtoMonths===null?null:rtoMonths*365/12),
@@ -32,7 +48,8 @@
    make(names[7],['price','repairs','closing','cashSale'],()=>cashSale-price-repairs-closing,'one-time','Cash buyer sale price less purchase, rehab and closing costs; excludes unentered costs and a buyer is not guaranteed.',vals.cashDays),
    land(names[8],'barn',150),
    land(names[9],'house',350),
-   land(names[10],'house',350,true)
+   land(names[10],'house',350,true),
+   conversionBarn()
   ];
  }
  const api={analyze,names};if(typeof module!=='undefined'&&module.exports)module.exports=api;root.AllExits=api;
