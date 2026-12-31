@@ -115,7 +115,7 @@
       const scale=(value,factor)=>{const z=n(value);return z===null?value:String(z*factor)};
       x.arv=scale(base.arv,a.arv);x.repairs=scale(rehabBase,a.repairs);x.expenses=scale(base.expenses,a.expenses);x.cashBuyerResale=scale(base.cashBuyerResale,a.sale);x.rentToOwnSale=scale(base.rentToOwnSale,a.sale);
       if(base.rentcast?.rent?.rent!=null)x.rentcast={...base.rentcast,rent:{...base.rentcast.rent,rent:n(base.rentcast.rent.rent)*a.rent}};
-      for(const k of ['novationSale','jvProjectProfit','multiRent','strAdr','noteBalance','cashoutPayoff','subdivideSale','groundAnnual','leaseOptionSale','portfolioSale','commercialSale','auctionSale','masterIncome','roomRent','section8Rent','landPayment','buildSale']) if(x.allExitTerms[k]!=null)x.allExitTerms[k]=scale(x.allExitTerms[k],a.sale);
+      for(const k of ['novationSale','jvProjectProfit','multiRent','strAdr','subdivideSale','groundAnnual','leaseOptionSale','portfolioSale','commercialSale','auctionSale','masterIncome','roomRent','section8Rent','buildSale']) if(x.allExitTerms[k]!=null)x.allExitTerms[k]=scale(x.allExitTerms[k],a.sale);
       for(const k of ['novationCosts','jvCashContribution','multiCost','strCosts','noteCosts','cashoutCosts','subdivideCosts','groundExpenses','portfolioCosts','commercialCost','auctionCosts','masterExpenses','roomExpenses','section8Expenses','landCosts','buildCost','buildOther','exitSellingCosts']) if(x.allExitTerms[k]!=null)x.allExitTerms[k]=scale(x.allExitTerms[k],a.costs);
       return {name:a.name,rows:original(x,fee,areas).concat(addRows(x))};
     });
