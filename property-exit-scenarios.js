@@ -1,0 +1,26 @@
+'use strict';
+(function(root){
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const pick=(o,keys)=>{for(const k of keys){const v=o?.[k];if(v!==undefined&&v!==null&&String(v).trim()!=='')return v}return null};
+ const money=v=>v===null?'Unknown':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(v);
+ function toDeal(h={}){
+  const terms={};
+  const map={novationSale:['novationSale'],novationSellerNet:['novationSellerNet'],novationCosts:['novationCosts'],jvProjectProfit:['jvProjectProfit'],jvSharePct:['jvSharePct'],multiUnits:['units','multiUnits'],multiRent:['monthlyRentPerUnit','multiRent'],multiExpenses:['monthlyExpenses','multiExpenses'],multiDebt:['monthlyDebt','multiDebt'],strAdr:['averageDailyRate','strAdr'],strOccupancy:['occupancy','strOccupancy'],strCosts:['monthlyExpenses','strCosts'],strDebt:['monthlyDebt','strDebt'],noteBalance:['mortgageBalance','noteBalance'],noteDiscount:['noteDiscount'],noteCosts:['noteCosts'],cashoutLtv:['cashoutLtv'],cashoutPayoff:['mortgageBalance','cashoutPayoff'],cashoutCosts:['cashoutCosts'],subdivideLots:['approvedLots','subdivideLots'],subdivideSale:['salePricePerLot','subdivideSale'],subdivideCosts:['subdivisionCosts','subdivideCosts'],groundAnnual:['groundLeaseAnnualRent','groundAnnual'],groundExpenses:['groundLeaseExpenses','groundExpenses'],groundYears:['groundLeaseYears','groundYears'],leaseOptionFee:['optionFee','leaseOptionFee'],leaseOptionRent:['leaseOptionRent'],leaseOptionExpenses:['leaseOptionExpenses'],leaseOptionMonths:['leaseOptionMonths'],leaseOptionSale:['leaseOptionSale'],portfolioSale:['portfolioSale'],portfolioPayoff:['portfolioPayoff'],portfolioCosts:['portfolioCosts'],commercialSale:['commercialSale'],commercialCost:['commercialCost'],auctionSale:['auctionSale'],auctionCosts:['auctionCosts'],auctionDays:['auctionDays'],masterIncome:['masterLeaseIncome','masterIncome'],masterRent:['masterLeaseRent','masterRent'],masterExpenses:['masterLeaseExpenses','masterExpenses'],roomCount:['rooms','roomCount'],roomRent:['roomRent'],roomExpenses:['roomExpenses'],roomDebt:['monthlyDebt','roomDebt'],section8Rent:['section8Rent'],section8Expenses:['section8Expenses'],section8Debt:['monthlyDebt','section8Debt'],section8Cash:['section8Cash'],landDown:['landDown'],landPayment:['landPayment'],landMonths:['landMonths'],landCosts:['landCosts'],buildSale:['buildSale'],buildCost:['buildCost'],buildOther:['buildOther'],buildDays:['buildDays'],exitSellingCosts:['sellingCosts','exitSellingCosts']};
+  for(const [to,keys] of Object.entries(map)){const v=pick(h,keys);if(v!==null)terms[to]=v}
+  return {address:pick(h,['address','full_address']),asking:pick(h,['price','asking','list_price','asking_price']),arv:pick(h,['arv','estimated_value','estimatedValue','market_value','value']),repairs:pick(h,['repairs','repair_estimate','rehab_budget']),closing:pick(h,['closing','closing_costs']),rent:pick(h,['monthly_rent','rent','monthlyRent']),expenses:pick(h,['monthly_expenses','expenses']),down:pick(h,['down_payment','down']),rate:pick(h,['interest_rate','rate']),years:pick(h,['loan_years','years']),holdDays:pick(h,['hold_days','days_on_market']),propertyType:pick(h,['property_type','type']),allExitTerms:terms};
+ }
+ function analyze(h={}){
+  if(!root.AllExits||typeof root.AllExits.analyze!=='function')return {deal:toDeal(h),rows:[],error:'Exit analysis engine is not available.'};
+  const deal=toDeal(h);let rows=[];
+  try{rows=root.AllExits.analyze(deal,10,{})}catch(e){return {deal,rows:[],error:'Could not calculate this listing: '+String(e.message||e)}}
+  return {deal,rows};
+ }
+ function render(h={}){
+  const result=analyze(h);
+  if(result.error)return '<p class="muted">'+esc(result.error)+'</p>';
+  const complete=result.rows.filter(r=>r.value!==null&&Number.isFinite(r.value));
+  const known=complete.length;
+  return '<details class="incoming-exit-scenarios"><summary>Compare exit scenarios for this property ('+known+' of '+result.rows.length+' currently calculable)</summary><p>Each property is screened separately using only its supplied listing fields. Unknown inputs stay unknown; no rent, repairs, financing terms, comparable value, approvals or expenses are invented. These are preliminary estimates, not offers or investment recommendations.</p><div class="tablewrap"><table><thead><tr><th>Exit strategy</th><th>Current estimate</th><th>Missing inputs / basis</th></tr></thead><tbody>'+result.rows.map(r=>'<tr><td><b>'+esc(r.label)+'</b></td><td>'+(r.value===null?'Unknown':money(r.value)+' · '+esc(r.unit))+'</td><td>'+esc((r.missing||[]).join(', ')||r.why||'Based on supplied listing fields only')+'</td></tr>').join('')+'</tbody></table></div><p><b>Property inputs used:</b> Asking '+money(result.deal.asking===null?null:Number(result.deal.asking))+' · Estimated value '+money(result.deal.arv===null?null:Number(result.deal.arv))+' · Monthly rent '+money(result.deal.rent===null?null:Number(result.deal.rent))+'.</p><small>Save the property as a deal and complete underwriting to improve the scenario estimates. This screen does not establish legal or physical feasibility.</small></details>';
+ }
+ root.OwnerFinancePropertyExitScenarios={toDeal,analyze,render};
+})(window);
