@@ -19,17 +19,17 @@ test('missing required assumptions remain unknown and approval-gated conversions
   assert.ok(!exits.rankAdditional(rows,'monthly').some(x=>x.row.label==='Multifamily Conversion'));
 });
 test('novation and note-sale proceeds use entered assumptions',()=>{
-  const rows=exits.analyze({allExitTerms:{novationSale:320000,novationSellerNet:280000,novationCosts:10000,noteBalance:250000,noteDiscount:10,noteCosts:2000}});
+  const rows=exits.analyze({allExitTerms:{novationSale:320000,novationSellerNet:280000,novationCosts:10000,novationApproved:'yes',noteBalance:250000,noteDiscount:10,noteCosts:2000}});
   assert.equal(rows.find(r=>r.label==='Novation Agreement').value,30000);
   assert.equal(rows.find(r=>r.label==='Mortgage Note Sale').value,223000);
 });
 test('switcher ranks monthly cash flow separately from one-time proceeds',()=>{
-  const rows=exits.analyze({allExitTerms:{multiUnits:4,multiRent:1500,multiExpenses:1000,multiDebt:500,multiCost:80000,multiApproved:'yes',novationSale:320000,novationSellerNet:280000,novationCosts:10000}});
+  const rows=exits.analyze({allExitTerms:{multiUnits:4,multiRent:1500,multiExpenses:1000,multiDebt:500,multiCost:80000,multiApproved:'yes',novationSale:320000,novationSellerNet:280000,novationCosts:10000,novationApproved:'yes'}});
   assert.equal(exits.rankAdditional(rows,'monthly')[0].row.label,'Multifamily Conversion');
   assert.equal(exits.rankAdditional(rows,'cash')[0].row.label,'Novation Agreement');
 });
 test('conservative, realistic and optimistic analyses return all 29 strategies',()=>{
-  const result=exits.analyzeScenarios({asking:180000,arv:300000,repairs:40000,closing:10000,allExitTerms:{novationSale:320000,novationSellerNet:280000,novationCosts:10000}},10,{});
+  const result=exits.analyzeScenarios({asking:180000,arv:300000,repairs:40000,closing:10000,allExitTerms:{novationSale:320000,novationSellerNet:280000,novationCosts:10000,novationApproved:'yes'}},10,{});
   assert.deepEqual(result.map(x=>x.name),['Conservative','Realistic','Optimistic']);
   assert.ok(result.every(x=>x.rows.length===29));
   assert.ok(result[0].rows.find(r=>r.label==='Novation Agreement').value < result[2].rows.find(r=>r.label==='Novation Agreement').value);
