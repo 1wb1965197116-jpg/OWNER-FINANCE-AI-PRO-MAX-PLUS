@@ -15,7 +15,7 @@
   try{rows=root.AllExits.analyze(deal,10,{})}catch(e){return {deal,rows:[],error:'Could not calculate this listing: '+String(e.message||e)}}
   const known=rows.filter(r=>r.value!==null&&Number.isFinite(r.value));
   const monthly=known.filter(r=>/per month|monthly/i.test(String(r.unit||''))).sort((a,b)=>b.value-a.value).slice(0,3);
-  const oneTime=known.filter(r=>/one-time|net proceeds|net spread|JV share|cash proceeds|cash received/i.test(String(r.unit||''))).sort((a,b)=>b.value-a.value).slice(0,3);
+  const oneTime=known.filter(r=>/\/one-time|net proceeds|net spread|JV share|cash proceeds|cash received|rough cash|rough total|cash recovered\/i/.test(String(r.unit||''))).sort((a,b)=>b.value-a.value).slice(0,3);
   return {deal,rows,ranked:{monthly,oneTime}};
  }
  function render(h={}){
