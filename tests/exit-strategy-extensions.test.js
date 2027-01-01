@@ -3,9 +3,9 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const exits=require('../all-exits');
 require('../exit-strategy-extensions');
-test('extends the existing 12 scenarios to 29 rows: 25 core exits plus four property-specific scenarios',()=>{
+test('extends the existing 12 scenarios to 30 rows: 25 core exits plus five property-specific scenarios',()=>{
   const rows=exits.analyze({});
-  assert.equal(rows.length,29);
+  assert.equal(rows.length,30);
   for(const label of ['Novation Agreement','Joint Venture (JV)','Multifamily Conversion','Short-Term / Mid-Term Rental','Mortgage Note Sale','Cash-Out Refinance','Subdivide and Sell','Ground Lease','Lease with Purchase Option','Portfolio Sale','Commercial Conversion','Auction Exit','Master Lease','Room-by-Room Rental','Section 8 Rental','Seller-Financed Land Sale','Build-to-Sell']) assert.ok(rows.some(r=>r.label===label),label);
   assert.ok(rows.some(r=>r.label==='Conversion-Ready Barn: Sell Main House'));
 });
@@ -31,6 +31,6 @@ test('switcher ranks monthly cash flow separately from one-time proceeds',()=>{
 test('conservative, realistic and optimistic analyses return all 29 strategies',()=>{
   const result=exits.analyzeScenarios({asking:180000,arv:300000,repairs:40000,closing:10000,allExitTerms:{novationSale:320000,novationSellerNet:280000,novationCosts:10000,novationApproved:'yes'}},10,{});
   assert.deepEqual(result.map(x=>x.name),['Conservative','Realistic','Optimistic']);
-  assert.ok(result.every(x=>x.rows.length===29));
+  assert.ok(result.every(x=>x.rows.length===30));
   assert.ok(result[0].rows.find(r=>r.label==='Novation Agreement').value < result[2].rows.find(r=>r.label==='Novation Agreement').value);
 });
