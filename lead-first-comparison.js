@@ -1,93 +1,60 @@
 "use strict";
 (()=>{
- const $=id=>document.getElementById(id);
- const CRM="ofpmplus_seller_crm_v1",DEALS="ofpmplus_workspace_v1";
+ const $=id=>document.getElementById(id),CRM="ofpmplus_seller_crm_v1",DEALS="ofpmplus_workspace_v1",FLOW="ofpmplus_exit_fallback_v1";
  const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const num=v=>v!==""&&v!==null&&v!==undefined&&Number.isFinite(Number(v))&&Number(v)>=0?Number(v):null;
  const money=v=>v===null?"Unknown":new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0}).format(v);
- const read=k=>{try{const v=JSON.parse(localStorage.getItem(k)||"[]");return Array.isArray(v)?v:[]}catch{return[]}};
+ const read=(k,def=[])=>{try{const v=JSON.parse(localStorage.getItem(k)||JSON.stringify(def));return v&&typeof v==="object"?v:def}catch{return def}};
  const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch{return false}};
- let currentId="";
+ let currentId="",lastPlan=null;
  const fields=["lcPropertyType","lcUnits","lcPrice","lcArv","lcRepairs","lcCosts","lcGross","lcOpex","lcOccupancy","lcDebtService","lcBuyerPrice","lcDown","lcMortgage","lcMortgagePayment"];
  function leads(){return read(CRM).filter(x=>x&&!x.researchOnly)}
  function label(s){return [s.address||"Address not recorded",s.name||"Seller not identified",s.propertyType||""].filter(Boolean).join(" · ")}
- function refresh(selected){
-  const el=$("leadCompareSelect");if(!el)return;
-  const rows=leads(),old=selected||el.value||currentId;
-  el.innerHTML='<option value="">Choose an incoming lead</option>'+rows.map(s=>'<option value="'+esc(s.id)+'">'+esc(label(s))+'</option>').join("");
-  if(rows.some(s=>String(s.id)===String(old)))el.value=String(old);
-  if(el.value)load(el.value);
+ function refresh(selected){const el=$("leadCompareSelect");if(!el)return;const rows=leads(),old=selected||el.value||currentId;el.innerHTML='<option value="">Choose an incoming lead</option>'+rows.map(s=>'<option value="'+esc(s.id)+'">'+esc(label(s))+'</option>').join("");if(rows.some(s=>String(s.id)===String(old)))el.value=String(old);if(el.value)load(el.value)}
+ function load(id){const s=leads().find(x=>String(x.id)===String(id));if(!s)return;currentId=String(s.id);const d=read(DEALS).find(x=>String(x.sellerLeadId||"")===String(s.id)||String(x.id||"")===String(s.convertedDealId||""));const vals={lcPropertyType:s.propertyType||d?.propertyType||"Unknown",lcUnits:s.units||d?.units||"",lcPrice:s.price||d?.asking||"",lcArv:s.estimatedValue||d?.arv||"",lcRepairs:s.repairs||"",lcCosts:s.closing||d?.closing||"",lcGross:s.annualGrossIncome||"",lcOpex:s.annualOperatingExpenses||"",lcOccupancy:s.occupancy||"",lcDebtService:s.annualDebtService||"",lcBuyerPrice:s.buyerPrice||"",lcDown:s.proposedDownPayment||"",lcMortgage:s.existingMortgageBalance||"",lcMortgagePayment:s.existingMonthlyMortgagePayment||""};for(const [k,v] of Object.entries(vals))if($(k))$(k).value=String(v??"");$("leadCompareStatus").textContent="Loaded "+label(s)+". Imported and seller-provided figures are unverified. Fill missing numbers, then compare."}
+ function buildPlan(v){
+  const p=num(v.lcPrice),arv=num(v.lcArv),rep=num(v.lcRepairs),cost=num(v.lcCosts),gross=num(v.lcGross),opex=num(v.lcOpex),occ=num(v.lcOccupancy),ds=num(v.lcDebtService),buyer=num(v.lcBuyerPrice),down=num(v.lcDown),mort=num(v.lcMortgage),mp=num(v.lcMortgagePayment);
+  const noi=gross!==null&&opex!==null?gross-opex:null,cap=noi!==null&&p>0?noi/p*100:null,dscr=noi!==null&&ds>0?noi/ds:null;
+  const candidates=[];
+  const add=(id,name,score,cash,upside,why)=>candidates.push({id,name,score,cash,upside,why,status:"pending"});
+  if(p!==null&&arv!==null&&rep!==null&&cost!==null){const spread=arv-p-rep-cost;if(spread>0)add("flip","Cash purchase → resale / flip",spread/(p+rep+cost||1),p+rep+cost,spread,"Positive modeled resale spread after entered purchase, repair and closing costs; selling costs, taxes, financing and holding costs are not entered unless included above.")}
+  if(p!==null&&buyer!==null&&buyer>p)add("assignment","Wholesale / assignment",((buyer-p)/p),null,buyer-p,"Positive gross contract-to-buyer spread. Cash required is unknown until earnest money, legal, marketing and transaction costs are entered; verify assignment rights and licensing.")
+  if(p!==null&&down!==null&&rep!==null&&cost!==null&&down<=p)add("seller","Owner financing / seller carry",Math.max(0,(p-down)/Math.max(p,1)),down+rep+cost,down,"Known initial cash estimate is down payment + repairs + closing. Seller note is debt, not profit; verify note terms, lender/law and seller consent.")
+  if(mort!==null&&mp!==null&&down!==null&&rep!==null&&cost!==null)add("subject","Subject-to existing financing",Math.max(0,(p??mort)-mort)/Math.max(p??mort,1),down+rep+cost,0,"Known cash estimate uses entered down payment + repairs + closing only; arrears, seller consideration, reserves and transfer costs are not included. Verify loan, due-on-sale, insurance and servicing.")
+  if(noi!==null&&noi>0&&down!==null&&rep!==null&&cost!==null&&occ!==null&&occ<=100&&(ds===null||dscr===null||dscr>=1))add("hold","Apartment / commercial buy-and-hold",Math.max(0,cap||0)/100,down+rep+cost,noi,"Positive NOI and occupancy entered. Cash estimate uses entered down payment + repairs + closing; capex, reserves, lender terms and vacancy sensitivity may be missing.")
+  candidates.sort((a,b)=>b.score-a.score);
+  return {p,arv,rep,cost,gross,opex,occ,ds,mort,mp,noi,cap,dscr,candidates};
  }
- function load(id){
-  const s=leads().find(x=>String(x.id)===String(id));if(!s)return;
-  currentId=String(s.id);
-  const d=read(DEALS).find(x=>String(x.sellerLeadId||"")===String(s.id)||String(x.id||"")===String(s.convertedDealId||""));
-  const vals={
-   lcPropertyType:s.propertyType||d?.propertyType||"Unknown",lcUnits:s.units||d?.units||"",
-   lcPrice:s.price||d?.asking||"",lcArv:s.estimatedValue||d?.arv||"",lcRepairs:s.repairs||"",
-   lcCosts:s.closing||d?.closing||"",lcGross:s.annualGrossIncome||"",lcOpex:s.annualOperatingExpenses||"",
-   lcOccupancy:s.occupancy||"",lcDebtService:s.annualDebtService||"",lcBuyerPrice:s.buyerPrice||"",
-   lcDown:s.proposedDownPayment||"",lcMortgage:s.existingMortgageBalance||"",lcMortgagePayment:s.existingMonthlyMortgagePayment||""
-  };
-  for(const [k,v] of Object.entries(vals))if($(k))$(k).value=String(v??"");
-  $("leadCompareStatus").textContent="Loaded "+label(s)+". Imported and seller-provided figures are unverified. Fill missing numbers, then compare.";
+ function flowKey(){return currentId}
+ function renderFallback(plan){
+  const states=read(FLOW,{}),state=states[flowKey()]||{index:0,failed:[],started:false};
+  const available=plan.candidates.filter(c=>!state.failed.includes(c.id));
+  const active=available[0]||null;
+  const history=state.failed.map(id=>plan.candidates.find(c=>c.id===id)?.name||id);
+  const block='<section class="exit-fallback" style="margin-top:16px;padding:14px;border:1px solid var(--border,#ccc);border-radius:12px"><h3>Exit fallback sequence</h3><p>Ranked from the inputs available. If an exit is rejected, cannot be funded, or fails due diligence, mark it unsuccessful and the engine advances to the next eligible strategy. It will not contact sellers, sign contracts, change terms or spend money automatically.</p>'+
+   (active?'<p><b>Current next-best exit:</b> '+esc(active.name)+'</p><p>Indicative cash required: <b>'+money(active.cash)+'</b> · Indicative upside / reference: '+money(active.upside)+'</p><p>'+esc(active.why)+'</p><button type="button" class="secondary" id="markExitFailed">This exit did not work — move to next</button> <button type="button" class="secondary" id="resetExitSequence">Reset sequence</button>':'<p><b>No eligible exits remain.</b> Add verified inputs or reset the sequence after revising the deal.</p><button type="button" class="secondary" id="resetExitSequence">Reset sequence</button>')+
+   (history.length?'<p>Passed / unsuccessful: '+history.map(esc).join(' → ')+'</p>':'<p>No exits marked unsuccessful yet.</p>')+
+   '<ol>'+plan.candidates.map(c=>'<li><b>'+esc(c.name)+'</b> — cash required: '+money(c.cash)+'; reference: '+money(c.upside)+(state.failed.includes(c.id)?' · Marked unsuccessful':'')+'</li>').join("")+'</ol><small>Ranking is a rules-based screening order, not a guarantee or a live AI execution. Unknown cash requirements stay unknown and cannot be compared as if zero.</small></section>';
+  const host=$("leadCompareResults");host.insertAdjacentHTML("beforeend",block);
+  $("markExitFailed")?.addEventListener("click",()=>{if(!active)return;state.failed=[...new Set([...(state.failed||[]),active.id])];state.started=true;states[flowKey()]=state;write(FLOW,states);renderFallback(plan);$("leadCompareStatus").textContent="Marked "+active.name+" unsuccessful. Advanced to the next eligible exit.";});
+  $("resetExitSequence")?.addEventListener("click",()=>{delete states[flowKey()];write(FLOW,states);renderFallback(plan);$("leadCompareStatus").textContent="Exit sequence reset. Best eligible exit is first again.";});
  }
  function compare(){
   const s=leads().find(x=>String(x.id)===currentId);if(!s){$("leadCompareStatus").textContent="Select a seller lead first.";return}
-  const v=Object.fromEntries(fields.map(k=>[k,$(k)?.value??""]));
-  const p=num(v.lcPrice),arv=num(v.lcArv),rep=num(v.lcRepairs),cost=num(v.lcCosts),gross=num(v.lcGross),opex=num(v.lcOpex),occ=num(v.lcOccupancy),ds=num(v.lcDebtService),buyer=num(v.lcBuyerPrice),down=num(v.lcDown),mort=num(v.lcMortgage),mp=num(v.lcMortgagePayment);
-  const noi=gross!==null&&opex!==null?gross-opex:null,cap=noi!==null&&p>0?noi/p*100:null,dscr=noi!==null&&ds>0?noi/ds:null;
+  const v=Object.fromEntries(fields.map(k=>[k,$(k)?.value??""])),x=buildPlan(v);
   const rows=[
-   ["Cash purchase → resale / flip",p!==null&&arv!==null&&rep!==null&&cost!==null?money(arv-p-rep-cost):"Incomplete","Estimated resale spread before financing, taxes, selling commission and unentered costs. Not verified profit."],
-   ["Wholesale / assignment",p!==null&&buyer!==null?money(buyer-p):"Incomplete","Gross contract-to-buyer spread only; subtract transaction, marketing, legal and other permitted costs. Assignment and licensing rules apply."],
-   ["Owner financing / seller carry",p!==null&&down!==null?money(down)+" cash down; "+money(Math.max(0,p-down))+" proposed seller note":"Incomplete","Down payment is cash only if actually funded. Remaining price is debt, not profit. Interest, amortization, balloon and security terms are still required."],
-   ["Subject-to / existing loan",mort!==null&&mp!==null?money(mort)+" existing balance; "+money(mp)+"/mo payment":"Incomplete","Existing debt and payment must be verified with servicer statements. Seller may remain liable; due-on-sale, insurance and lender issues require review."],
-   ["Apartment / commercial hold",noi!==null?money(noi)+" annual NOI":"Incomplete","Cap rate: "+(cap===null?"Unknown":cap.toFixed(2)+"%")+" · DSCR: "+(dscr===null?"Unknown":dscr.toFixed(2)+"x")+" · occupancy: "+(occ===null?"Unknown":occ+"%")+". NOI excludes debt service."]
+   ["Cash purchase → resale / flip",x.p!==null&&x.arv!==null&&x.rep!==null&&x.cost!==null?money(x.arv-x.p-x.rep-x.cost):"Incomplete","Cash required estimate: "+money(x.p!==null&&x.rep!==null&&x.cost!==null?x.p+x.rep+x.cost:null)+". Excludes unentered selling, financing, holding and tax costs."],
+   ["Wholesale / assignment",x.p!==null&&num(v.lcBuyerPrice)!==null?money(num(v.lcBuyerPrice)-x.p):"Incomplete","Gross spread only. Cash required unknown until deposits and transaction costs are entered."],
+   ["Owner financing / seller carry",x.p!==null&&num(v.lcDown)!==null?money(num(v.lcDown))+" down; "+money(Math.max(0,x.p-num(v.lcDown)))+" proposed note":"Incomplete","Cash required estimate: "+money(num(v.lcDown)!==null&&x.rep!==null&&x.cost!==null?num(v.lcDown)+x.rep+x.cost:null)+". Remaining price is debt, not profit."],
+   ["Subject-to / existing loan",x.mort!==null&&x.mp!==null?money(x.mort)+" balance; "+money(x.mp)+"/mo payment":"Incomplete","Cash required remains incomplete unless down payment, repairs and closing are known; arrears and reserves also need review."],
+   ["Apartment / commercial hold",x.noi!==null?money(x.noi)+" annual NOI":"Incomplete","Cap rate: "+(x.cap===null?"Unknown":x.cap.toFixed(2)+"%")+" · DSCR: "+(x.dscr===null?"Unknown":x.dscr.toFixed(2)+"x")+" · occupancy: "+(x.occ===null?"Unknown":x.occ+"%")+". Cash required: "+money(num(v.lcDown)!==null&&x.rep!==null&&x.cost!==null?num(v.lcDown)+x.rep+x.cost:null)]
   ];
-  if(noi!==null&&noi<0)rows[4][2]+=" Current modeled NOI is negative.";
-  if(occ!==null&&occ>100)rows[4][2]+=" Occupancy above 100% is invalid; correct it.";
-  const complete=[p,arv,rep,cost,gross,opex].filter(x=>x!==null).length;
-  $("leadCompareResults").innerHTML='<div class="comparison-summary"><b>'+esc(label(s))+'</b><p>Property type: '+esc(v.lcPropertyType)+' · Units / suites: '+esc(v.lcUnits||"Unknown")+'</p><p>Known core inputs: '+complete+' of 6 · Annual NOI: '+money(noi)+' · Cap rate: '+(cap===null?"Unknown":cap.toFixed(2)+"%")+' · DSCR: '+(dscr===null?"Unknown":dscr.toFixed(2)+"x")+'</p></div><div class="tablewrap"><table><thead><tr><th>Exit strategy</th><th>Indicative result</th><th>Meaning / missing items</th></tr></thead><tbody>'+rows.map(r=>'<tr><td><b>'+esc(r[0])+'</b></td><td>'+esc(r[1])+'</td><td>'+esc(r[2])+'</td></tr>').join("")+'</tbody></table></div><p class="notice">These are separate possible exits, not cumulative proceeds. Do not add the rows together. Seller notes and existing mortgages are debt, refinancing is borrowed money, and a deposit/down payment is not profit. Confirm title, authority, payoffs, rents, expenses, repairs, financing, lender permission, taxes and transaction costs before relying on any result.</p>';
-  $("leadCompareStatus").textContent="Comparison calculated from the values currently entered. Save inputs to this lead if you want them retained.";
+  const complete=[x.p,x.arv,x.rep,x.cost,x.gross,x.opex].filter(z=>z!==null).length;
+  $("leadCompareResults").innerHTML='<div class="comparison-summary"><b>'+esc(label(s))+'</b><p>Property type: '+esc(v.lcPropertyType)+' · Units / suites: '+esc(v.lcUnits||"Unknown")+'</p><p>Known core inputs: '+complete+' of 6 · Annual NOI: '+money(x.noi)+' · Cap rate: '+(x.cap===null?"Unknown":x.cap.toFixed(2)+"%")+' · DSCR: '+(x.dscr===null?"Unknown":x.dscr.toFixed(2)+"x")+'</p></div><div class="tablewrap"><table><thead><tr><th>Exit strategy</th><th>Indicative result</th><th>Cash required / meaning</th></tr></thead><tbody>'+rows.map(r=>'<tr><td><b>'+esc(r[0])+'</b></td><td>'+esc(r[1])+'</td><td>'+esc(r[2])+'</td></tr>').join("")+'</tbody></table></div><p class="notice">These are separate possible exits, not cumulative proceeds. Do not add the rows together. Seller notes and existing mortgages are debt, refinancing is borrowed money, and a deposit/down payment is not profit. Confirm title, authority, payoffs, rents, expenses, repairs, financing, lender permission, taxes and transaction costs before relying on any result.</p>';
+  lastPlan=x;renderFallback(x);$("leadCompareStatus").textContent="Comparison and fallback sequence calculated. Save inputs to retain the lead figures.";
  }
- function save(){
-  const s=leads().find(x=>String(x.id)===currentId);if(!s){$("leadCompareStatus").textContent="Select a lead first.";return}
-  const map={propertyType:"lcPropertyType",units:"lcUnits",price:"lcPrice",estimatedValue:"lcArv",repairs:"lcRepairs",closing:"lcCosts",annualGrossIncome:"lcGross",annualOperatingExpenses:"lcOpex",occupancy:"lcOccupancy",annualDebtService:"lcDebtService",buyerPrice:"lcBuyerPrice",proposedDownPayment:"lcDown",existingMortgageBalance:"lcMortgage",existingMonthlyMortgagePayment:"lcMortgagePayment"};
-  const rows=read(CRM),i=rows.findIndex(x=>String(x.id)===currentId);if(i<0)return;
-  for(const [key,id] of Object.entries(map)){const val=$(id)?.value??"";if(val!=="")rows[i][key]=val;else if(key in rows[i])delete rows[i][key]}
-  if(!write(CRM,rows)){$("leadCompareStatus").textContent="Could not save to this device. Check available storage.";return}
-  $("leadCompareStatus").textContent="Comparison inputs saved to this seller lead on this device. Cloud sync remains separate.";
- }
- function sendToOffer(){
-  const s=leads().find(x=>String(x.id)===currentId);if(!s){$("leadCompareStatus").textContent="Select a lead first.";return}
-  const copy=(from,to)=>{const src=$(from),dst=$(to);if(src&&dst&&String(src.value).trim()!=="")dst.value=src.value};
-  copy("lcPrice","bufferPrice");copy("lcArv","bufferArv");copy("lcRepairs","bufferRepairs");copy("lcCosts","bufferClosing");
-  if(num($("lcDown")?.value)!==null)copy("lcDown","bufferCashDown");
-  const monthlyGross=num($("lcGross")?.value),monthlyOpex=num($("lcOpex")?.value);
-  if(monthlyGross!==null&&$("bufferRent"))$("bufferRent").value=String(Math.round(monthlyGross/12));
-  if(monthlyOpex!==null&&$("bufferExpenses"))$("bufferExpenses").value=String(Math.round(monthlyOpex/12));
-  const sellerSel=$("bufferProposalSellerLead");if(sellerSel){sellerSel.value=String(s.id);sellerSel.dispatchEvent(new Event("change",{bubbles:true}))}
-  if($("bufferProposalAddress")&&String($("bufferProposalAddress").value).trim()==="")$("bufferProposalAddress").value=s.address||"";
-  if($("bufferProposalSeller")&&String($("bufferProposalSeller").value).trim()==="")$("bufferProposalSeller").value=s.name||"";
-  const note=$("bufferProposalNotes");const extra="Imported from first-stop lead comparison. Property type: "+($("lcPropertyType")?.value||"Unknown")+"; units/suites: "+($("lcUnits")?.value||"Unknown")+"; occupancy: "+($("lcOccupancy")?.value||"Unknown")+"%; existing mortgage balance: "+($("lcMortgage")?.value||"Unknown")+"; existing monthly mortgage payment: "+($("lcMortgagePayment")?.value||"Unknown")+". Annual NOI and debt service should be verified before proposing terms. All imported data remains unverified.";
-  if(note&&!note.value.includes("Imported from first-stop lead comparison"))note.value=(note.value.trim()?note.value.trim()+"\n":"")+extra;
-  const nav=document.querySelector('[data-view="finance"]');if(nav)nav.click();
-  $("sellerProposalBuilder")?.scrollIntoView({behavior:"smooth",block:"start"});
-  $("bufferProposalStatus").textContent="Comparison figures copied into the offer generator. Review every field; nothing was sent to the seller.";
- }
- function route(id){
-  refresh(id);
-  const nav=document.querySelector('[data-view="lead-compare"]');if(nav)nav.click();
-  if(id)load(id);
- }
- document.addEventListener("DOMContentLoaded",()=>{
-  refresh();
-  $("leadCompareSelect")?.addEventListener("change",e=>load(e.target.value));
-  $("runLeadFirstCompare")?.addEventListener("click",compare);
-  $("sendLeadCompareToOffer")?.addEventListener("click",sendToOffer);
-  $("clearLeadCompare")?.addEventListener("click",()=>{fields.forEach(k=>{if($(k))$(k).value=""});$("leadCompareResults").innerHTML="";$("leadCompareStatus").textContent="Inputs cleared. Saved lead records were not changed.";});
-  const saveBtn=document.createElement("button");saveBtn.type="button";saveBtn.className="secondary";saveBtn.textContent="Save comparison inputs to lead";saveBtn.addEventListener("click",save);$("clearLeadCompare")?.parentElement?.appendChild(saveBtn);
-  document.addEventListener("ofpm:lead-comparison-ready",e=>route(e.detail?.sellerLeadId||""));
-  $("leadCompareSelect")?.addEventListener("focus",()=>refresh());
- });
+ function save(){const s=leads().find(x=>String(x.id)===currentId);if(!s){$("leadCompareStatus").textContent="Select a lead first.";return}const map={propertyType:"lcPropertyType",units:"lcUnits",price:"lcPrice",estimatedValue:"lcArv",repairs:"lcRepairs",closing:"lcCosts",annualGrossIncome:"lcGross",annualOperatingExpenses:"lcOpex",occupancy:"lcOccupancy",annualDebtService:"lcDebtService",buyerPrice:"lcBuyerPrice",proposedDownPayment:"lcDown",existingMortgageBalance:"lcMortgage",existingMonthlyMortgagePayment:"lcMortgagePayment"};const rows=read(CRM),i=rows.findIndex(x=>String(x.id)===currentId);if(i<0)return;for(const [key,id] of Object.entries(map)){const val=$(id)?.value??"";if(val!=="")rows[i][key]=val;else if(key in rows[i])delete rows[i][key]}if(!write(CRM,rows)){$("leadCompareStatus").textContent="Could not save to this device. Check available storage.";return}$("leadCompareStatus").textContent="Comparison inputs saved to this seller lead on this device. Cloud sync remains separate."}
+ function sendToOffer(){const s=leads().find(x=>String(x.id)===currentId);if(!s){$("leadCompareStatus").textContent="Select a seller lead first.";return}const copy=(from,to)=>{const src=$(from),dst=$(to);if(src&&dst&&String(src.value).trim()!=="")dst.value=src.value};copy("lcPrice","bufferPrice");copy("lcArv","bufferArv");copy("lcRepairs","bufferRepairs");copy("lcCosts","bufferClosing");if(num($("lcDown")?.value)!==null)copy("lcDown","bufferCashDown");const g=num($("lcGross")?.value),o=num($("lcOpex")?.value);if(g!==null&&$("bufferRent"))$("bufferRent").value=String(Math.round(g/12));if(o!==null&&$("bufferExpenses"))$("bufferExpenses").value=String(Math.round(o/12));const sel=$("bufferProposalSellerLead");if(sel){sel.value=String(s.id);sel.dispatchEvent(new Event("change",{bubbles:true}))}if($("bufferProposalAddress")&&!$("bufferProposalAddress").value.trim())$("bufferProposalAddress").value=s.address||"";if($("bufferProposalSeller")&&!$("bufferProposalSeller").value.trim())$("bufferProposalSeller").value=s.name||"";const note=$("bufferProposalNotes"),extra="Imported from first-stop lead comparison. Property type: "+($("lcPropertyType")?.value||"Unknown")+"; units/suites: "+($("lcUnits")?.value||"Unknown")+"; occupancy: "+($("lcOccupancy")?.value||"Unknown")+"%; existing mortgage balance: "+($("lcMortgage")?.value||"Unknown")+"; existing monthly mortgage payment: "+($("lcMortgagePayment")?.value||"Unknown")+". Verify all figures before proposing terms.";if(note&&!note.value.includes("Imported from first-stop lead comparison"))note.value=(note.value.trim()?note.value.trim()+"\n":"")+extra;document.querySelector('[data-view="finance"]')?.click();$("sellerProposalBuilder")?.scrollIntoView({behavior:"smooth",block:"start"});if($("bufferProposalStatus"))$("bufferProposalStatus").textContent="Comparison figures copied into the offer generator. Review every field; nothing was sent to the seller."}
+ function route(id){refresh(id);document.querySelector('[data-view="lead-compare"]')?.click();if(id)load(id)}
+ document.addEventListener("DOMContentLoaded",()=>{refresh();$("leadCompareSelect")?.addEventListener("change",e=>load(e.target.value));$("runLeadFirstCompare")?.addEventListener("click",compare);$("sendLeadCompareToOffer")?.addEventListener("click",sendToOffer);$("clearLeadCompare")?.addEventListener("click",()=>{fields.forEach(k=>{if($(k))$(k).value=""});$("leadCompareResults").innerHTML="";$("leadCompareStatus").textContent="Inputs cleared. Saved lead records were not changed.";});const b=document.createElement("button");b.type="button";b.className="secondary";b.textContent="Save comparison inputs to lead";b.addEventListener("click",save);$("clearLeadCompare")?.parentElement?.appendChild(b);document.addEventListener("ofpm:lead-comparison-ready",e=>route(e.detail?.sellerLeadId||""));$("leadCompareSelect")?.addEventListener("focus",()=>refresh())});
 })();
