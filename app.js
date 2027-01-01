@@ -1495,6 +1495,7 @@ function parseMotivatedCSV(text){
  situation:pick(o,["motivation","reason","seller situation","reason for selling"]),
  timeline:pick(o,["timeline","sell timeframe","timeframe"]),
  finance:pick(o,["financing","seller financing","terms"]),
+ propertyType:pick(o,["property type","asset type","building type"]),units:pick(o,["units","unit count","number of units","suites"]),annualGrossIncome:pick(o,["annual gross income","annual revenue","gross scheduled income","annual rent"]),annualOperatingExpenses:pick(o,["annual operating expenses","operating expenses","annual opex"]),occupancy:pick(o,["occupancy","occupancy percent","occupancy rate"]),
  permission:pick(o,["consent","permission","contact permission"]),
  notes:pick(o,["notes","description","details","comments"]),
  source:"iSpeedToLead CSV import",created:new Date().toISOString(),history:[]
