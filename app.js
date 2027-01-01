@@ -1814,15 +1814,20 @@ document.getElementById("clearNegotiationChat")?.addEventListener("click",()=>{n
 document.getElementById("copyNegotiationReply")?.addEventListener("click",async()=>{const m=[...negotiationChatHistory].reverse().find(x=>x.role==="assistant");if(!m){document.getElementById("textNegotiationStatus").textContent="No AI response to copy.";return}try{await navigator.clipboard.writeText(m.content);document.getElementById("textNegotiationStatus").textContent="AI response copied."}catch{document.getElementById("textNegotiationStatus").textContent="Clipboard unavailable; select the AI response and copy it."}});
 document.getElementById("copyNegotiationText")?.addEventListener("click",async()=>{const out=document.getElementById("textNegotiationOutput");if(!out.value.trim())return;try{await navigator.clipboard.writeText(out.value);document.getElementById("textNegotiationStatus").textContent="Copied. No message was sent."}catch{out.select();document.getElementById("textNegotiationStatus").textContent="Select and copy the message manually. No message was sent."}});
 document.getElementById("sendNegotiationText")?.addEventListener("click",async()=>{
- const sellerId=document.getElementById("textNegotiationSeller").value,content=document.getElementById("textNegotiationOutput").value.trim();
- if(!sellerId){document.getElementById("textNegotiationStatus").textContent="Choose a seller lead first.";return}
- if(!content){document.getElementById("textNegotiationStatus").textContent="Generate or enter a message first.";return}
+ const sellerId=document.getElementById("textNegotiationSeller").value;
+ const last=[...negotiationChatHistory].reverse().find(x=>x.role==="assistant");
+ const content=last?last.content.trim():"";
+ const status=document.getElementById("textNegotiationStatus");
+ if(!sellerId){status.textContent="Choose a seller lead first.";return}
+ if(!content){status.textContent="Ask the AI to prepare a seller message first.";return}
  const oldSeller=document.getElementById("outreachSeller").value,oldContent=document.getElementById("outreachContent").value;
- document.getElementById("outreachSeller").value=sellerId;document.getElementById("outreachContent").value=content;
- try{await refreshOutreach();if(document.getElementById("outreachText").disabled){document.getElementById("textNegotiationStatus").textContent="SMS is not connected. Sign in, connect the SMS provider and verify documented consent before sending.";return}
- if(!confirm("Send this reviewed negotiation text to the selected seller? Provider charges may apply. This sends one text only."))return;
- document.getElementById("sendNegotiationText").disabled=true;
- try{const r=await cloudApi("/api/outreach/send",{method:"POST",body:JSON.stringify({id:sellerId,channel:"sms",content})});document.getElementById("textNegotiationStatus").textContent=String(r.status||"Provider accepted the request; delivery is not guaranteed.");}
+ document.getElementById("outreachSeller").value=sellerId;document.getElementById("outreachContent").value=content.slice(0,1000);
+ try{await refreshOutreach();if(document.getElementById("outreachText").disabled){status.textContent="SMS is not connected or seller consent is missing. Check Seller CRM outreach status.";return}
+ if(!confirm("Send the latest AI response as a text to the selected seller? Review the message in chat first. Charges may apply.")){status.textContent="Cancelled. No text was sent.";return}
+ await sendOutreach("sms");status.textContent="Send request submitted. Check outreach history for provider status."}
+ catch(e){status.textContent="Could not send: "+e.message}
+ finally{document.getElementById("outreachSeller").value=oldSeller;document.getElementById("outreachContent").value=oldContent;await refreshOutreach()}
+});
  catch(e){document.getElementById("textNegotiationStatus").textContent=e.message+" Check outreach history before retrying."}
  finally{document.getElementById("sendNegotiationText").disabled=false;await refreshOutreach()}
  }finally{document.getElementById("outreachSeller").value=oldSeller;document.getElementById("outreachContent").value=oldContent}
