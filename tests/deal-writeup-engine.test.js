@@ -44,3 +44,12 @@ test('includes every calculated exit scenario and labels missing inputs without 
  assert.match(text,/Hold and rent: Unknown — missing monthly operating expenses/);
  assert.match(text,/different measures and must not be ranked/);
 });
+
+test('flags cash-purchase versus loan assumptions and separates both scenarios',()=>{
+ const text=OwnerFinanceDealWriteup.build({address:'705 Daffodil Dr, Jackson, NJ',strategy:'Cash purchase',asking:200000,arv:325000,rent:2500,repairs:50000,down:8000,rate:7,years:30,expenses:600,closing:8000});
+ assert.match(text,/FINANCING CONSISTENCY WARNING/);
+ assert.match(text,/Separate all-cash scenario/);
+ assert.match(text,/Separate hypothetical financed scenario/);
+ assert.match(text,/\$192,000 loan at 7% for 30 years/);
+ assert.match(text,/DSCR using NOI divided by principal-and-interest only: 1\.49x/);
+});
