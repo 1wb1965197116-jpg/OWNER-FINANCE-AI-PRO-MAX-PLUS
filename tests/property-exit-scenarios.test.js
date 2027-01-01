@@ -55,3 +55,23 @@ test('two-payday guide explains separate payments and avoids double counting',()
  assert.match(html,/Never count the same dollars twice/);
  assert.match(html,/estimated value missing/);
 });
+
+test('payment breakdown calculates only entered owner-finance terms',()=>{
+ const html=OwnerFinancePropertyExitScenarios.paymentBreakdownRender({price:200000,down_payment:40000,interest_rate:6,loan_years:30});
+ assert.match(html,/Payment 1 — at closing/);
+ assert.match(html,/Payment 2 — monthly/);
+ assert.match(html,/Total scheduled buyer payments/);
+ assert.match(html,/Actual net profit/);
+ assert.match(html,/Principal repayment is return/);
+});
+test('lease-option payment breakdown does not double count rent credits',()=>{
+ const html=OwnerFinancePropertyExitScenarios.paymentBreakdownRender({option_fee:5000,monthly_rent:1800,lease_option_months:12});
+ assert.match(html,/Payment 1 — option fee/);
+ assert.match(html,/Payment 2 — scheduled rent/);
+ assert.match(html,/Do not count any rent credit again/);
+});
+test('missing payment terms remain uncalculated',()=>{
+ const html=OwnerFinancePropertyExitScenarios.paymentBreakdownRender({price:200000});
+ assert.match(html,/waiting for complete sale price/);
+ assert.match(html,/Actual net profit/);
+});
