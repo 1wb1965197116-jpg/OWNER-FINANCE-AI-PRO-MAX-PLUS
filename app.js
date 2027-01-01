@@ -1830,6 +1830,7 @@ document.getElementById("sendNegotiationText")?.addEventListener("click",async()
 });
 document.addEventListener("click",e=>{if(e.target.closest('[data-view="text-negotiation"]'))refreshTextNegotiationChoices()});
 
+function renderAllExits(){
  const overview=document.getElementById('allExitsOverview'),full=document.getElementById('allExitsFull');if(!overview||!full||!window.AllExits)return;
  const areaHost=document.getElementById('barnAreaRates');let areas={};try{areas=JSON.parse(localStorage.getItem('ofpm_barn_area_rates')||'{}')||{}}catch{}; const slider=document.getElementById('allExitsFee'),label=document.getElementById('allExitsFeeLabel');slider.value=profitPercent();label.textContent=slider.value+'%';
  function rehabText(d){const r=AllExits.rehabBreakdown(d,areas);return 'Expected rehab work: '+(r.expected===null?'Unknown':money(r.expected)+' · '+r.expectedSource)+' · Contingency held back: '+(r.contingency===null?'Unknown':money(r.contingency))+' · Total rehab budget used in applicable calculations: '+money(r.budget.value)+' · '+r.budget.source+(r.overBudget?' · Warning: expected work exceeds total budget; increase the budget or review your figures.':'')+'. Contingency covers unexpected work after teardown, such as mold; it is not a confirmed expense.'}
