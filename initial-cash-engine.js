@@ -4,8 +4,8 @@
  const pick=(o,keys)=>{for(const k of keys){const v=o?.[k];if(v!==undefined&&v!==null&&String(v).trim()!=='')return v}return null};
  const money=v=>v===null?'Unknown':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(v);
  function calculate(h={}){
-  const t=h.allExitTerms||{};
-  const get=(keys)=>n(pick(t,keys)??pick(h,keys));
+  const t=h.allExitTerms||{},cash=h.initialCashPlan||h.initialCash||{};
+  const get=(keys)=>n(pick(t,keys)??pick(cash,keys)??pick(h,keys));
   const price=get(['asking','price','purchasePrice','purchase_price','list_price']);
   const closing=get(['initialCashClosingCosts','closing','closingCosts','closing_costs']);
   const repairs=get(['initialCashRepairs','repairs','rehab','rehabBudget','repair_estimate']);
