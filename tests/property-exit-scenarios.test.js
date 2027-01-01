@@ -27,3 +27,22 @@ test('property scenario UI shows every strategy and unknown count',()=>{
  assert.match(html,/Build-to-Sell/);
  assert.match(html,/Unknown/);
 });
+
+test('incoming listing analysis does not apply the default repair budget',()=>{
+ const x=OwnerFinancePropertyExitScenarios.analyze({address:'5 Main St',price:175000,arv:260000});
+ assert.equal(x.deal.repairs,null);
+ const flip=x.rows.find(r=>r.label==='Fix and Flip');
+ assert.equal(flip.value,null);
+ assert.ok(flip.missing.includes('rehab budget'));
+});
+test('portfolio ranking identifies each property and separates estimate types',()=>{
+ const html=OwnerFinancePropertyExitScenarios.portfolioRender([
+  {address:'10 Oak St',price:100000,monthly_rent:1800,monthly_expenses:400,down_payment:20000,interest_rate:6,loan_years:30},
+  {address:'20 Pine St',price:200000,monthly_rent:2600,monthly_expenses:500,down_payment:40000,interest_rate:6,loan_years:30}
+ ]);
+ assert.match(html,/Portfolio overview — 2 properties ranked/);
+ assert.match(html,/10 Oak St/);
+ assert.match(html,/20 Pine St/);
+ assert.match(html,/Top monthly estimates/);
+ assert.match(html,/Top one-time \/ proceeds estimates/);
+});
