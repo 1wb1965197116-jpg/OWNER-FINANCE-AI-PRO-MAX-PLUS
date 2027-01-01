@@ -75,3 +75,25 @@ test('missing payment terms remain uncalculated',()=>{
  assert.match(html,/waiting for complete sale price/);
  assert.match(html,/Actual net profit/);
 });
+
+test('motivated seller guide includes ethical qualification and verification',()=>{
+ const html=OwnerFinancePropertyExitScenarios.motivatedSellerRender({});
+ assert.match(html,/Motivated seller finder/);
+ assert.match(html,/foreclosure pressure/);
+ assert.match(html,/probate/);
+ assert.match(html,/no-pressure process/);
+ assert.match(html,/Verify ownership/);
+});
+test('down payment guide explains disclosed seller financing and avoids fake cash down',()=>{
+ const html=OwnerFinancePropertyExitScenarios.downPaymentStructureRender({});
+ assert.match(html,/seller financing with a smaller agreed cash down payment/i);
+ assert.match(html,/fully disclosed/);
+ assert.match(html,/Never do this/);
+ assert.match(html,/fake gift/);
+});
+test('down payment breakdown treats seller carryback as debt',()=>{
+ const html=OwnerFinancePropertyExitScenarios.downPaymentStructureRender({price:200000,down_payment:20000,seller_financed_down_payment:15000});
+ assert.match(html,/Purchase price/);
+ assert.match(html,/seller-financed portion/);
+ assert.match(html,/additional debt/);
+});
