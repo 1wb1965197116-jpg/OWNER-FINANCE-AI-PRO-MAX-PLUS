@@ -143,7 +143,7 @@ async function runAutoUnderwriting(d){
   const response=await fetch("/api/ai/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prompt})});
   const result=await response.json();if(!response.ok)throw new Error(result.error||"AI deal analysis failed.");
   d.autoUnderwriting.sellerQualificationContext=buildSellerQualificationContext(d);d.autoUnderwriting.aiReview=(String(result.answer||"").trim()||(window.OwnerFinanceDealWriteup?window.OwnerFinanceDealWriteup.build(d,{seller:sellerLeads.find(x=>String(x.id)===String(d.sellerLeadId))||null,offers:[]}):"Local deal write-up engine unavailable.")).slice(0,12000);d.autoUnderwriting.aiReviewSource=String(result.answer||"").trim()?"AI":"local saved-record fallback";aiStatus="completed";
- }catch(err){aiStatus="failed";errors.push("AI: "+String(err.message||err).slice(0,220))}
+ }catch(err){aiStatus="failed";errors.push("AI: "+String(err.message||err).slice(0,220));d.autoUnderwriting.aiReview=window.OwnerFinanceDealWriteup?window.OwnerFinanceDealWriteup.build(d,{seller:sellerLeads.find(x=>String(x.id)===String(d.sellerLeadId))||null,offers:[]}):"AI service unavailable; local deal write-up engine did not load.";d.autoUnderwriting.aiReviewSource="local saved-record fallback"}
  d.metrics=calc(d);
  d.autoUnderwriting={...d.autoUnderwriting,status:aiStatus==="completed"&&rentcastStatus!=="failed"?"complete":"partial",completedAt:new Date().toISOString(),rentcastStatus,aiStatus,message:errors.length?errors.join(" | "):"Automatic Deal Analyzer, RentCast check and AI review completed. Review all estimates and unknowns before acting."};
  try{persist();if(activeDealId===d.id)showAnalysis(d)}catch{}
