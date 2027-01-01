@@ -28,6 +28,7 @@
   const cashBox=document.createElement("div");cashBox.innerHTML=window.InitialCashEngine?window.InitialCashEngine.render({...result.base,initialCashPlan:result.initialCash}):"";root.appendChild(cashBox);
   const note=document.createElement("p");note.className="muted";note.textContent="* DSCR shown here is (monthly rent minus entered operating costs) divided by monthly principal and interest only. It excludes debt items not entered. A scenario is complete only when its required inputs are supplied.";root.appendChild(note);
   const provenance=document.createElement("p");provenance.className="notice";provenance.textContent=result.notice;root.appendChild(provenance);
+  if(window.OwnerFinanceLenderMatch)window.OwnerFinanceLenderMatch.render(root,{base:result.base,initialCash:result.initialCash});
  }
  function run(){
   const api=window.OwnerFinanceFinancing;if(!api){$("financingStatus").textContent="Financing calculator did not load. Refresh the page and try again.";return null}
