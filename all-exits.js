@@ -33,7 +33,7 @@
    const missing=req.filter(k=>vals[k]===null||(k==='years'&&vals[k]<=0)).map(k=>labels[k]);
    const usesRehab=req.includes('repairs')||label===names[0];
    const budget=rehabBudget(d,areaRates);
-   why+=usesRehab?' Rehab used: '+(budget.value===null?'unknown ('+budget.source+')':'
+   why+=usesRehab?(" Rehab used: "+(budget.value===null?"unknown ("+budget.source+")":"$"+budget.value.toLocaleString()+" total ("+budget.source+")")+". Rehab basis is the entered underwriting budget; contingency is not counted twice."):" This calculation does not use the rehab budget.";
    return {label,value:missing.length?null:fn(),unit,missing,why,days:days!=null&&days>=0?days:null};
   };
   function land(label,prefix,rate,rental=false){
