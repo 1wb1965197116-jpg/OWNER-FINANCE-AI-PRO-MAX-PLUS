@@ -50,6 +50,7 @@
   if(p!==null&&down!==null&&rate!==null&&years>0&&expenses!==null&&rent!==null){
    const loan=Math.max(0,p-down),m=rate/1200,n=years*12,payment=m?loan*m/(1-Math.pow(1+m,-n)):loan/n,monthly=payment+expenses;
    out.push("Illustrative loan amount: "+money(loan)+". Estimated principal and interest: "+money(payment)+"/month. Entered expenses: "+money(expenses)+"/month. Preliminary monthly cash flow before any omitted costs: "+money(rent-monthly)+"/month.");
+   out.push("Preliminary NOI before debt service: "+money(rent-expenses)+"/month. DSCR using NOI divided by principal-and-interest only: "+(payment>0?((rent-expenses)/payment).toFixed(2)+"x":"Not calculated")+". This is only as complete as the entered operating expenses; missing taxes, insurance, vacancy, maintenance, management or other costs can materially reduce DSCR.");
   }else out.push("Monthly cash flow / debt service: Not calculated as a complete result. Required inputs include price, down payment, interest rate, term, rent and operating expenses.");
   if(String(d.strategy||"").toLowerCase().includes("cash")&&down!==null&&(down>0||rate!==null)){
    const loan=Math.max(0,(p??0)-down),m=rate===null?null:rate/1200,n=years*12,pi=m===null?null:(m?loan*m/(1-Math.pow(1+m,-n)):loan/n);
