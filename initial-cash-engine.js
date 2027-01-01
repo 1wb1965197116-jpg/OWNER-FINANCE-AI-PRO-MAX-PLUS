@@ -17,7 +17,7 @@
   const missing=[];
   for(const [label,v] of [['purchase price',price],['closing costs',closing],['repairs / initial work',repairs],['arrears / reinstatement',arrears],['required reserves',reserves],['lender fees / points',lenderFees],['initial holding costs',holding],['other upfront costs',other]])if(v===null)missing.push(label);
   const uses=[price,closing,repairs,arrears,reserves,lenderFees,holding,other].every(v=>v!==null)?price+closing+repairs+arrears+reserves+lenderFees+holding+other:null;
-  const source=(keys)=>get(keys);
+  const source=(keys)=>n(pick(cash,keys)??pick(t,keys)??pick(h,keys));
   const hard=source(['hardMoneyLoanProceeds','hardMoneyAmount','hard_money_amount']);
   const privateLoan=source(['privateMoneyLoanProceeds','privateMoneyAmount','private_money_amount']);
   const sellerNote=source(['sellerCarrybackAmount','sellerFinancedAmount','sellerNoteAmount','seller_carryback']);
