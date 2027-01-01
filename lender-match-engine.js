@@ -8,6 +8,7 @@
  function load(){try{const x=JSON.parse(localStorage.getItem(KEY)||"[]");return Array.isArray(x)?x:[]}catch{return[]}}
  function save(rows){localStorage.setItem(KEY,JSON.stringify(rows))}
  function render(host,context={}){
+  host.querySelectorAll(".lender-match-panel").forEach(x=>x.remove());
   let rows=load();
   const cash=window.InitialCashEngine?.calculate({...context.base,initialCashPlan:context.initialCash})||null;
   const stack=cash?.rows?.find(x=>x.name==="Combined financing stack");
@@ -26,7 +27,7 @@
    e.preventDefault();const f=new FormData(form);
    const item={id:"lender-"+Date.now()+"-"+Math.random().toString(36).slice(2,7),name:String(f.get("name")||"").trim(),maxLoan:num(f.get("maxLoan")),availableCapital:num(f.get("availableCapital")),contact:String(f.get("contact")||"").trim(),verifiedAt:String(f.get("verifiedAt")||""),notes:String(f.get("notes")||"").trim(),active:form.elements.active.checked,verified:form.elements.verified.checked,updatedAt:new Date().toISOString()};
    if(!item.name||item.maxLoan===null||item.availableCapital===null||!item.verifiedAt){return}
-   rows=load();rows.push(item);save(rows);render(host.parentElement,context);
+   rows=load();rows.push(item);save(rows);render(host,context);
   });
   const list=section.querySelector("#ofpmLenderMatches");
   if(!candidates.length){list.innerHTML='<p class="muted">No lender profiles saved yet. Add only sources you have independently checked.</p>';return}
