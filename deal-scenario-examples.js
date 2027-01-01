@@ -3,7 +3,7 @@
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const money=v=>v===null||v===undefined||!Number.isFinite(Number(v))?'Unknown':new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(Number(v));
  function sampleDeal(){
-  return {address:'Illustrative property — not a real listing',asking:200000,arv:300000,repairs:30000,closing:8000,rate:7,down:40000,expenses:700,rent:2400,holdDays:120,years:30,refi:75,cashBuyerResale:285000,rentToOwnSale:285000,rentToOwnMonths:24,
+  return {address:'Illustrative property — not a real listing',asking:200000,arv:300000,repairs:30000,closing:8000,rate:7,down:40000,expenses:700,rent:2400,rentcast:{rent:{rent:2400}},holdDays:120,years:30,refi:75,cashBuyerResale:285000,rentToOwnSale:285000,rentToOwnMonths:24,
    allExitTerms:{
     rehabOverride:'30000',ownerSale:300000,ownerDown:30000,ownerPayment:1900,ownerMonths:360,ownerDays:45,
     creativeDown:20000,creativePayment:1500,creativeMonths:24,creativeDays:30,wholesaleDays:14,cashDays:21,
@@ -29,7 +29,7 @@
     landLotSqft:12000,barnSqft:800,barnFit:'yes',barnZoning:'yes',houseSqft:900,houseFit:'yes',houseZoning:'yes',
     houseSale:260000,houseExtraCosts:10000,barnLivingSqft:500,barnReadyExtra:15000,barnConversionCostRate:110,barnConversionQuoteRate:145,barnLayoutFit:'yes',barnConversionZoning:'yes',barnReadyDesign:'yes'
    },
-   initialCashPlan:{closing:8000,repairs:30000,arrears:3000,reserves:5000,lenderFees:4000,holdingCosts:3000,otherCosts:2000,hardMoneyLoanProceeds:160000,privateMoneyLoanProceeds:10000,sellerCarrybackAmount:15000,partnerCash:10000,approvedSellerCredits:2000,buyerCash:15000,subjectToDown:10000,subjectToSellerCash:5000,subjectToCosts:6000,subjectToArrears:3000}
+   initialCashPlan:{closing:8000,repairs:30000,arrears:3000,reserves:5000,lenderFees:4000,holdingCosts:3000,otherCosts:2000,hardMoneyLoanProceeds:160000,privateMoneyLoanProceeds:10000,sellerCarrybackAmount:15000,partnerCashContribution:10000,approvedSellerCredit:2000,buyerCashContribution:15000,subjectToDown:10000,subjectToSellerCash:5000,subjectToCosts:6000,subjectToArrears:3000}
   };
  }
  function build(){
