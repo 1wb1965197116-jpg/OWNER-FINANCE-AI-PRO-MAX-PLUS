@@ -43,6 +43,30 @@
   const items=rows.map(r=>'<li><b>'+esc(r.name)+'</b><p><b>Payment 1:</b> '+esc(r.first)+'</p><p><b>Payment 2:</b> '+esc(r.second)+'</p><p><b>Before pursuing:</b> '+esc(r.check)+'</p></li>').join('');
   return '<details class="two-payday-opportunities"><summary>Two-payday opportunities — possible ways to get paid twice</summary><p>This is a strategy checklist, not a finding that this listing qualifies. Both payments must be genuine, separately supported, properly documented and disclosed where required. Never count the same dollars twice.</p><ol>'+items+'</ol><p><b>Property screening inputs:</b> Asking price '+(hasPrice?'provided':'missing')+'; estimated value '+(hasArv?'provided':'missing')+'; rent '+(hasRent?'provided':'missing')+'. Complete underwriting and obtain qualified legal, tax and lending guidance before signing.</p></details>';
  }
+ function paymentBreakdownRender(h={}){
+  const num=(keys)=>{const v=pick(h,keys);if(v===null)return null;const n=Number(String(v).replace(/[$, %]/g,''));return Number.isFinite(n)?n:null};
+  const fmt=v=>v===null?'Not provided':money(v);
+  const down=num(['down_payment','downPayment','down']);
+  const price=num(['seller_finance_price','owner_finance_price','price','asking','list_price','asking_price']);
+  const rate=num(['interest_rate','interestRate','rate']);
+  const years=num(['loan_years','loanYears','years']);
+  let owner='';
+  if(price!==null&&down!==null&&rate!==null&&years!==null&&price>down&&down>=0&&rate>=0&&years>0&&years<=50){
+   const principal=price-down,n=Math.round(years*12),m=rate/1200;
+   const monthly=m===0?principal/n:principal*m/(1-Math.pow(1+m,-n));
+   const total=monthly*n,interest=total-principal;
+   owner='<details class="two-payday-ledger"><summary>Payment breakdown — owner financing (calculated from entered terms)</summary><p><b>Payment 1 — at closing:</b> '+fmt(down)+' down payment.</p><p><b>Payment 2 — monthly:</b> '+money(monthly)+' estimated principal and interest for '+n+' payments.</p><p><b>Total scheduled buyer payments:</b> '+money(down+total)+' over '+n+' months, assuming every payment is made as scheduled.</p><p><b>Estimated interest within those payments:</b> '+money(interest)+'. Principal repayment is return of the financed amount, not all profit.</p><p><b>Actual net profit:</b> Not calculated. Acquisition basis, servicing, taxes, insurance, maintenance, closing expenses, defaults and other costs are not fully known.</p><small>Illustrative amortization only; excludes escrow, fees, balloon terms, prepayment, late payments and legal review.</small></details>';
+  } else {
+   owner='<details class="two-payday-ledger"><summary>Payment breakdown — owner financing</summary><p>Payment 1 (down payment), Payment 2 (monthly principal and interest), total scheduled receipts and interest are waiting for complete sale price, down payment, interest rate and loan term inputs.</p><p><b>Actual net profit:</b> Not calculated until full project costs and obligations are known.</p></details>';
+  }
+  const option=num(['option_fee','optionFee','lease_option_fee']);
+  const rent=num(['monthly_rent','rent','monthlyRent']);
+  const months=num(['lease_option_months','leaseOptionMonths','option_months','optionMonths']);
+  const optionHtml=option!==null&&rent!==null&&months!==null&&option>=0&&rent>=0&&months>0&&months<=600
+   ? '<details class="two-payday-ledger"><summary>Payment breakdown — lease option (entered terms)</summary><p><b>Payment 1 — option fee:</b> '+fmt(option)+'.</p><p><b>Payment 2 — scheduled rent:</b> '+money(rent)+' × '+months+' months = '+money(rent*months)+'.</p><p><b>Total scheduled receipts:</b> '+money(option+rent*months)+', before expenses, credits, defaults or purchase closing.</p><p><b>Actual net profit:</b> Not calculated. Do not count any rent credit again as a separate payment; purchase proceeds are not guaranteed.</p></details>'
+   : '<details class="two-payday-ledger"><summary>Payment breakdown — lease option</summary><p>Enter an option fee, monthly rent and lease-option term to calculate the two payment streams. Net profit remains unknown until costs and any rent credits are accounted for.</p></details>';
+  return owner+optionHtml;
+ }
  function render(h={}){
   const result=analyze(h);
   if(result.error)return '<p class="muted">'+esc(result.error)+'</p>';
@@ -50,7 +74,7 @@
   const known=complete.length;
   const top=(items,empty)=>items.length?items.map(r=>'<li><b>'+esc(r.label)+'</b>: '+money(r.value)+' ('+esc(r.unit)+')</li>').join(''):'<li>'+empty+'</li>';
   const ranking='<section class="property-exit-ranking"><h4>Scenario ranking — this property only</h4><p>Highest currently calculable estimates are grouped by type; monthly cash flow is not compared with one-time proceeds. A larger estimate is not automatically the safest or most profitable choice.</p><div><b>Monthly estimates</b><ol>'+top(result.ranked.monthly,'No monthly scenario can be calculated from the supplied fields.')+'</ol></div><div><b>One-time / proceeds estimates</b><ol>'+top(result.ranked.oneTime,'No one-time scenario can be calculated from the supplied fields.')+'</ol></div></section>';
-  return twoPaydayRender(h)+'<details class="incoming-exit-scenarios"><summary>Compare exit scenarios for this property ('+known+' of '+result.rows.length+' currently calculable)</summary><p>Each property is screened separately using only its supplied listing fields. Unknown inputs stay unknown; no rent, repairs, financing terms, comparable value, approvals or expenses are invented. These are preliminary estimates, not offers or investment recommendations.</p>'+ranking+'<div class="tablewrap"><table><thead><tr><th>Exit strategy</th><th>Current estimate</th><th>Missing inputs / basis</th></tr></thead><tbody>'+result.rows.map(r=>'<tr><td><b>'+esc(r.label)+'</b></td><td>'+(r.value===null?'Unknown':money(r.value)+' · '+esc(r.unit))+'</td><td>'+esc((r.missing||[]).join(', ')||r.why||'Based on supplied listing fields only')+'</td></tr>').join('')+'</tbody></table></div><p><b>Property inputs used:</b> Asking '+money(result.deal.asking===null?null:Number(result.deal.asking))+' · Estimated value '+money(result.deal.arv===null?null:Number(result.deal.arv))+' · Monthly rent '+money(result.deal.rent===null?null:Number(result.deal.rent))+'.</p><small>Save the property as a deal and complete underwriting to improve the scenario estimates. This screen does not establish legal or physical feasibility.</small></details>';
+  return twoPaydayRender(h)+paymentBreakdownRender(h)+'<details class="incoming-exit-scenarios"><summary>Compare exit scenarios for this property ('+known+' of '+result.rows.length+' currently calculable)</summary><p>Each property is screened separately using only its supplied listing fields. Unknown inputs stay unknown; no rent, repairs, financing terms, comparable value, approvals or expenses are invented. These are preliminary estimates, not offers or investment recommendations.</p>'+ranking+'<div class="tablewrap"><table><thead><tr><th>Exit strategy</th><th>Current estimate</th><th>Missing inputs / basis</th></tr></thead><tbody>'+result.rows.map(r=>'<tr><td><b>'+esc(r.label)+'</b></td><td>'+(r.value===null?'Unknown':money(r.value)+' · '+esc(r.unit))+'</td><td>'+esc((r.missing||[]).join(', ')||r.why||'Based on supplied listing fields only')+'</td></tr>').join('')+'</tbody></table></div><p><b>Property inputs used:</b> Asking '+money(result.deal.asking===null?null:Number(result.deal.asking))+' · Estimated value '+money(result.deal.arv===null?null:Number(result.deal.arv))+' · Monthly rent '+money(result.deal.rent===null?null:Number(result.deal.rent))+'.</p><small>Save the property as a deal and complete underwriting to improve the scenario estimates. This screen does not establish legal or physical feasibility.</small></details>';
  }
- root.OwnerFinancePropertyExitScenarios={toDeal,analyze,render,portfolioRender,twoPaydayRender};
+ root.OwnerFinancePropertyExitScenarios={toDeal,analyze,render,portfolioRender,twoPaydayRender,paymentBreakdownRender};
 })(window);
