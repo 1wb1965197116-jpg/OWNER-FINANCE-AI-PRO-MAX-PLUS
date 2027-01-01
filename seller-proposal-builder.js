@@ -7,10 +7,15 @@
  const readArray=key=>{try{const v=JSON.parse(localStorage.getItem(key)||"[]");return Array.isArray(v)?v:[]}catch{return[]}};
  const safeText=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  function refreshPropertyChoices(){
-  const sel=$("bufferProposalDeal");if(!sel)return;
-  const old=sel.value,ds=readArray(DEALS_KEY);
-  sel.innerHTML='<option value="">Choose a saved property</option>'+ds.map(d=>'<option value="'+safeText(d.id)+'">'+safeText(d.address||"Address not recorded")+' · '+safeText(d.status||"Stage unknown")+'</option>').join("");
-  if(ds.some(d=>String(d.id)===old))sel.value=old;
+  const sel=$("bufferProposalDeal");if(sel){const old=sel.value,ds=readArray(DEALS_KEY);sel.innerHTML='<option value="">Choose a saved property</option>'+ds.map(d=>'<option value="'+safeText(d.id)+'">'+safeText(d.address||"Address not recorded")+' · '+safeText(d.status||"Stage unknown")+'</option>').join("");if(ds.some(d=>String(d.id)===old))sel.value=old;}
+  const leadSel=$("bufferProposalSellerLead");if(leadSel){const old=leadSel.value,leads=readArray(SELLERS_KEY).filter(s=>!s.researchOnly);leadSel.innerHTML='<option value="">Choose a seller CRM lead</option>'+leads.map(s=>'<option value="'+safeText(s.id)+'">'+safeText(s.name||"Seller name not recorded")+' — '+safeText(s.address||"Address not recorded")+'</option>').join("");if(leads.some(s=>String(s.id)===old))leadSel.value=old;}
+ }
+ function loadSellerLead(){
+  const id=$("bufferProposalSellerLead")?.value;if(!id){$("bufferProposalStatus").textContent="Choose a seller CRM lead first.";return}
+  const matches=readArray(SELLERS_KEY).filter(s=>String(s.id)===String(id));if(matches.length!==1){$("bufferProposalStatus").textContent="Seller record is missing or duplicated. No fields were changed.";return}
+  const s=matches[0],filled=[];fillIfBlank("bufferProposalSeller",s.name,filled);fillIfBlank("bufferProposalAddress",s.address,filled);fillIfBlank("bufferPrice",s.price,filled);
+  const notes=$("bufferProposalNotes");if(notes&&notes.value.trim()===""){notes.value="Seller situation (seller-entered / unverified): "+(s.situation||"Not provided")+"; financing interest: "+(s.finance||"Not provided")+"; source: "+(s.source||"Not provided")+"; notes: "+(s.notes||"None recorded")+". Verify all facts and seller authority independently.";filled.push("bufferProposalNotes")}
+  $("bufferProposalStatus").textContent="Loaded seller lead "+(s.name||"unnamed")+". Filled "+filled.length+" blank fields; existing entries were preserved. Research-only leads are excluded. Ownership, motivation, price and authority remain unverified.";
  }
  function fillIfBlank(id,value,filled){
   const e=$(id);if(!e||value===null||value===undefined||String(value).trim()==="")return;
@@ -52,7 +57,9 @@
   const balance=price!==null?Math.max(0,price-(cash||0)):null;
   const dealId=$("bufferProposalDeal")?.value||"";
   const selectedDeal=dealId?readArray(DEALS_KEY).find(d=>String(d.id)===String(dealId)):null;
-  const selectedSeller=selectedDeal?.sellerLeadId?readArray(SELLERS_KEY).find(x=>String(x.id)===String(selectedDeal.sellerLeadId)):null;
+  const chosenSellerId=$("bufferProposalSellerLead")?.value||selectedDeal?.sellerLeadId||"";
+  const sellerMatches=chosenSellerId?readArray(SELLERS_KEY).filter(x=>String(x.id)===String(chosenSellerId)):[];
+  const selectedSeller=sellerMatches.length===1?sellerMatches[0]:null;
   const lines=[
    "NON-BINDING SELLER-FINANCING DISCUSSION TERM SHEET",
    "Prepared: "+new Date().toLocaleDateString(),
@@ -65,6 +72,9 @@
    "Linked seller CRM record: "+(selectedSeller?"Present; seller identity, ownership and authority are NOT independently verified":selectedDeal?.sellerLeadId?"Missing or ambiguous seller link":"No linked seller CRM record"),
    "ARV verification status: "+(selectedDeal?.ownerVerifiedArv===true&&Number(selectedDeal?.verifiedArv)>0?"Marked owner-verified; independently review supporting evidence":"Not confirmed as verified"),
    "Seller: "+seller,
+   "Seller motivation / situation (unverified): "+(selectedSeller?.situation||"Not provided"),
+   "Seller financing interest (unverified): "+(selectedSeller?.finance||"Not provided"),
+   "Seller source: "+(selectedSeller?.source||"Not provided"),
    "Proposed buyer / entity: "+buyer,
    "",
    "PROPOSED ECONOMIC TERMS",
@@ -117,6 +127,8 @@
   catch{$("bufferProposalOutput").focus();$("bufferProposalOutput").select();$("bufferProposalStatus").textContent="Select the text above and use Copy."}
  }
  const propertySelect=$("bufferProposalDeal");if(propertySelect){refreshPropertyChoices();propertySelect.addEventListener("focus",refreshPropertyChoices);propertySelect.addEventListener("change",loadLinkedProperty)}
+ const sellerSelect=$("bufferProposalSellerLead");if(sellerSelect){sellerSelect.addEventListener("focus",refreshPropertyChoices);sellerSelect.addEventListener("change",loadSellerLead)}
+ const loadSeller=$("loadBufferProposalSeller");if(loadSeller)loadSeller.addEventListener("click",loadSellerLead);
  const loadProperty=$("loadBufferProposalProperty");if(loadProperty)loadProperty.addEventListener("click",loadLinkedProperty);
  const make=$("makeBufferProposal");if(make)make.addEventListener("click",build);
  const copyBtn=$("copyBufferProposal");if(copyBtn){copyBtn.disabled=true;copyBtn.addEventListener("click",copy)}
