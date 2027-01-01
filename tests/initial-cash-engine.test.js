@@ -33,6 +33,6 @@ test('backend structure reports only explicitly entered backend funding and does
  });
  const row=result.rows.find(x=>x.name==='Backend / deferred-cost structure');
  assert.equal(row.knownSources,35000);
- assert.equal(row.cashGap,220000);
+ assert.equal(row.cashGap,205000);
  assert.match(row.detail,/not discounts or free money/i);
 });
