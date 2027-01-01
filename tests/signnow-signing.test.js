@@ -14,3 +14,19 @@ const h=make({json:(_,status,body)=>({status,body}),send:(_,status,body,type)=>(
 const call=(method,url,body,origin=true)=>h({method,body,origin},{},url);
 test('legacy packet and saved PDF stay readable and isolated; writes forbidden',async()=>{delete process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN;let p=await call('GET','/api/esign/packets');assert.equal(p.body.packets[0].eid,'sw-old123');const docs=await call('GET','/api/esign/property-documents?dealId=deal1');assert.equal(docs.body.documents[0].packetId,'sw-old123');assert.equal((await call('GET','/api/esign/packets/sw-old123/stored')).type,'application/pdf');assert.equal((await call('POST','/api/esign/packets/sw-old123/send',{confirm:true})).status,403);user={id:'two'};assert.equal((await call('GET','/api/esign/packets/sw-old123/stored')).status,404);user={id:'one'}});
 test('test-only creation sends no invite; mode and safety gates',async()=>{const pdf=await PDFDocument.create();pdf.addPage([612,792]);const body={name:'Fictional',pdf:Buffer.from(await pdf.save()).toString('base64'),signers:[{name:'A',email:'a@example.org',page:1,x:10,y:10,width:150,height:30},{name:'B',email:'b@example.org',page:1,x:10,y:50,width:150,height:30}]};assert.equal((await call('GET','/api/esign/mode')).body.mode,'test');assert.equal((await call('POST','/api/esign/create',body)).status,503);process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN='mock';assert.equal((await call('POST','/api/esign/create',body,false)).status,403);const result=await call('POST','/api/esign/create',body);assert.equal(result.status,201);assert.equal(result.body.packet.isTest,true);assert.equal(calls.length,2);assert.ok(calls.every(c=>c.url.startsWith('https://api-eval.signnow.com/')));assert.deepEqual(JSON.parse(calls[1].opt.body).fields.map(f=>[f.page_number,f.x,f.y]),[[0,13,13],[0,13,67]]);assert.equal((await call('POST','/api/esign/packets/new123/send',{confirm:true})).status,503);assert.equal(calls.length,2);assert.equal((await call('GET','/api/esign/packets/new123/download')).status,409);delete process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN});
+test('one signer invite preview, pending and fulfilled status, encrypted deal PDF storage',async()=>{
+ process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN='mock';
+ put('one','user_setting','ofpmplus_workspace_v1',[{id:'deal1'}]);
+ put('one','user_setting','signnow_packet_life123',{eid:'life123',name:'Fictional',filename:'fictional.pdf',dealId:'deal1',status:'pending',isTest:true,signers:[{name:'William',email:'1wb1965197116@gmail.com'}]});
+ providerDoc={field_invites:[{role:'Signer 1',email:'1wb1965197116@gmail.com',status:'pending'}]};
+ assert.equal((await call('GET','/api/esign/packets/life123/status')).body.packet.status,'pending');
+ assert.equal((await call('GET','/api/esign/packets/life123/download')).status,409);
+ providerDoc={field_invites:[{role:'Signer 1',email:'other@example.org',status:'fulfilled'}]};
+ assert.equal((await call('GET','/api/esign/packets/life123/status')).status,502);
+ providerDoc={field_invites:[{role:'Signer 1',email:'1wb1965197116@gmail.com',status:'fulfilled'}]};
+ const done=await call('GET','/api/esign/packets/life123/status');assert.equal(done.body.packet.status,'completed');assert.equal(done.body.packet.attachment.state,'saved');
+ assert.equal((await call('GET','/api/esign/packets/life123/stored')).type,'application/pdf');
+ put('one','user_setting','signnow_packet_preview123',{eid:'preview123',name:'Fictional',filename:'fictional.pdf',status:'draft',isTest:true,signers:[{name:'William',email:'1wb1965197116@gmail.com'}]});
+ const review=await call('GET','/api/esign/packets/preview123/preview');assert.equal(review.body.recipients.length,1);assert.equal(review.body.recipients[0].email,'1wb1965197116@gmail.com');assert.equal(review.body.sendingEnabled,false);assert.equal((await call('POST','/api/esign/packets/preview123/send',{confirm:true})).status,503);
+ delete process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN;
+});
