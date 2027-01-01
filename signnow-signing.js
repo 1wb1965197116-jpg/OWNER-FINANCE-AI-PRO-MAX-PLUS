@@ -10,13 +10,14 @@ module.exports=function make({json,send,readBody,originOkay,currentSession,tx,se
  async function list(u){return tx(async c=>{await setUser(c,u.id);const q=await c.query("SELECT client_record_id,nonce,auth_tag,ciphertext FROM workspace_records WHERE record_type='user_setting' AND client_record_id LIKE 'signnow_packet_%' ORDER BY updated_at DESC LIMIT 200");return q.rows.map(decryptWorkspace)})}
  async function save(u,p){return tx(async c=>{await setUser(c,u.id);const e=encryptWorkspace(p);await c.query("INSERT INTO workspace_records(user_id,record_type,client_record_id,schema_version,encryption_key_version,nonce,auth_tag,ciphertext,safe_metadata) VALUES($1,'user_setting',$2,1,1,$3,$4,$5,'{}'::jsonb) ON CONFLICT(user_id,record_type,client_record_id) DO UPDATE SET nonce=EXCLUDED.nonce,auth_tag=EXCLUDED.auth_tag,ciphertext=EXCLUDED.ciphertext,updated_at=now()",[u.id,prefix+p.eid,e.nonce,e.authTag,e.ciphertext])})}
  async function api(path,opt={}){
-  const operation=path==='/document'?'upload':path==='/user/folder'?'list_folders':path.startsWith('/folder/')?'list_documents':path.endsWith('/download')?'download':opt.method==='PUT'?'add_fields':'get_document';
+  const operation=path==='/document'?'upload':path==='/user'?'get_user':path==='/user/folder'?'list_folders':path.startsWith('/folder/')?'list_documents':path.endsWith('/download')?'download':opt.method==='PUT'?'add_fields':'get_document';
   let r;try{r=await fetch('https://api-eval.signnow.com'+path,{...opt,headers:{...opt.headers,Authorization:'Bearer '+process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN}})}catch{console.error(JSON.stringify({provider:'SignNow sandbox',operation,status:null,error:'network_failure_or_timeout'}));throw Error('SignNow sandbox network failure.')}
   let docId=null,reason=null;
   if(operation==='upload'&&r.ok){try{const d=await r.clone().json();if(typeof d.id==='string'&&/^[A-Za-z0-9-]{1,128}$/.test(d.id))docId=d.id;else reason='malformed_response'}catch{reason='malformed_response'}}
+  let providerError=null; if(!r.ok){try{const data=await r.clone().json();if(data.error==='invalid_token'&&data.code===1537)providerError='invalid_token (1537)'}catch{}}
   if(!r.ok){reason=({400:'bad_request',401:'unauthorized',403:'forbidden',404:'not_found',429:'rate_limited'})[r.status]|| (r.status>=500?'provider_server_error':'provider_error');}
-  console.info(JSON.stringify({provider:'SignNow sandbox',operation,status:r.status,error:reason,documentId:docId}));
-  if(!r.ok){const e=Error('SignNow sandbox '+reason+' (HTTP '+r.status+').');e.status=r.status;e.reason=reason;throw e}return r
+  console.info(JSON.stringify({provider:'SignNow sandbox',operation,status:r.status,error:reason,providerError,documentId:docId}));
+  if(!r.ok){const e=Error('SignNow sandbox '+reason+' (HTTP '+r.status+').');e.status=r.status;e.reason=reason;e.providerError=providerError;throw e}return r
  }
  async function j(path,method,body){return (await api(path,{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json()}
  return async function(req,res,url){
@@ -25,6 +26,11 @@ module.exports=function make({json,send,readBody,originOkay,currentSession,tx,se
  if(req.method==='POST'&&!originOkay(req))return json(res,403,{error:'Request origin check failed.'});
  if(req.method==='GET'&&url==='/api/esign/mode')return json(res,200,{mode:'test',provider:'SignNow sandbox',configured:!!process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN});
  try{
+ if(req.method==='GET'&&url==='/api/esign/sandbox-auth-check'){
+  if(String(u.email||'').toLowerCase()!=='bnsdealmachine6571@gmail.com')return json(res,403,{error:'Owner only.'});
+  if(!process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN)return json(res,503,{error:'Sandbox token is not configured.'});
+  try{const r=await api('/user');return json(res,200,{providerStatus:r.status,authenticated:true})}catch(e){return json(res,502,{providerStatus:e.status||null,providerError:e.providerError||null,category:e.reason||'network_failure'})}
+ }
  if(req.method==='GET'&&url==='/api/esign/sandbox-documents'){
   if(String(u.email||'').toLowerCase()!=='bnsdealmachine6571@gmail.com')return json(res,403,{error:'Sandbox account inspection is restricted to the owner.'});
   if(!process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN)return json(res,503,{error:'Sandbox token is not configured.'});
@@ -34,6 +40,7 @@ module.exports=function make({json,send,readBody,originOkay,currentSession,tx,se
  if(req.method==='GET'&&url.startsWith('/api/esign/property-documents?')){const id=new URL(url,'http://localhost').searchParams.get('dealId')||'';if(!/^[A-Za-z0-9_-]{1,128}$/.test(id))return json(res,400,{error:'Invalid property.'});const [a,b]=await Promise.all([attachment.list(u.id,id),legacy.list(u.id,id)]);return json(res,200,{documents:[...a,...b.map(d=>({...d,packetId:'sw-'+d.packetId}))]})}
  if(req.method==='POST'&&url==='/api/esign/locate'){const b=await readBody(req,8*1024*1024);if(typeof b.pdf!=='string'||!/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(b.pdf))return json(res,400,{error:'Select a valid PDF.'});const bytes=Buffer.from(b.pdf,'base64');if(bytes.length>5*1024*1024||bytes.subarray(0,5).toString()!=='%PDF-')return json(res,400,{error:'Select a PDF no larger than 5 MB.'});try{return json(res,200,await require('./signature-locator')(bytes))}catch{return json(res,422,{error:'Could not safely detect lines. Enter positions manually.'})}}
  if(req.method==='POST'&&url==='/api/esign/create'){
+  return json(res,503,{error:'Sandbox uploads are paused during investigation. Do not retry.'});
   if(String(u.email||'').toLowerCase()!=='bnsdealmachine6571@gmail.com')return json(res,403,{error:'Sandbox uploads are restricted to the owner.'});
   if(!process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN)return json(res,503,{error:'Set SIGNNOW_SANDBOX_ACCESS_TOKEN for SignNow test mode.'});
   const b=await readBody(req,8*1024*1024),dealId=String(b.dealId||'').trim(),name=String(b.name||'').trim().slice(0,150),filename=String(b.filename||'contract.pdf').replace(/[^a-zA-Z0-9._-]/g,'_').slice(0,100);
