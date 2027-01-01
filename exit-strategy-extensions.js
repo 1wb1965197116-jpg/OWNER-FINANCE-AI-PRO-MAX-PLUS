@@ -96,13 +96,14 @@
       req('existing mortgage balance',v('subjectToBalance'),true),
       req('existing monthly mortgage payment',v('subjectToPayment'),true),
       req('arrears / reinstatement amount',v('subjectToArrears')),
+      req('agreed subject-to down payment',v('subjectToDown')),
       req('agreed seller cash / consideration',v('subjectToSellerCash')),
       req('transfer and closing costs',v('subjectToCosts')),
       req('verified monthly rent',v('subjectToRent'),true),
       req('monthly operating expenses including taxes / insurance / maintenance / vacancy',v('subjectToExpenses'))
     ],()=>v('subjectToRent')-v('subjectToExpenses')-v('subjectToPayment'),'per month net cash flow',
       'Dedicated subject-to scenario. Monthly estimate = verified rent less entered existing mortgage payment and operating expenses. Initial cash required = agreed seller consideration + down payment + arrears/reinstatement + transfer/closing costs. The existing loan generally remains in the seller name; the seller is not released unless the lender formally releases them. Review due-on-sale, written disclosures, lender/servicer requirements, insurance, servicing, taxes, title, escrow, arrears and legal advice. Monthly figure is not profit and excludes unentered expense or reserve.',
-      {cashRequired:v('subjectToDown')+v('subjectToSellerCash')+v('subjectToArrears')+v('subjectToCosts'),risk:'high'}));
+      {cashRequired:[v('subjectToDown'),v('subjectToSellerCash'),v('subjectToArrears'),v('subjectToCosts')].every(x=>x!==null)?v('subjectToDown')+v('subjectToSellerCash')+v('subjectToArrears')+v('subjectToCosts'):null,risk:'high'}));
     for(const [idx,key,label] of [[0,'novationApproved','Novation seller authority / documents'],[2,'multiApproved','Multifamily conversion zoning / permits'],[6,'subdivideApproved','Subdivision approval'],[10,'commercialApproved','Commercial conversion approval'],[1,'jvAgreement','Written JV agreement'],[3,'strApproved','Short-term rental permission'],[7,'groundApproved','Ground lease land-use approval'],[12,'masterConsent','Written landlord consent'],[13,'roomApproved','Room-rental / occupancy approval'],[14,'section8Approved','Housing authority / program eligibility'],[16,'buildApproved','Build site / zoning / building approvals']]) if(t[key]==='no'){out[idx].value=null;out[idx].eligible=false;out[idx].missing=[label+' marked not approved'];}
     return out;
   }
