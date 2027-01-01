@@ -24,25 +24,27 @@
   const subjectLoan=source(['subjectToLoanProceeds','existingMortgageBalance','subjectToBalance']);
   const partner=source(['partnerCashContribution','jvCashContribution','partnerFunding']);
   const sellerCredit=source(['approvedSellerCredit','sellerConcession','sellerCredit']);
+  const subjectDown=source(['subjectToDown','subjectToDownPayment','down_payment','down']);
+  const subjectSellerCash=source(['subjectToSellerCash','sellerConsideration','sellerCashAtClose']);
   const buyerCash=source(['buyerCashContribution','cashContribution','buyerCash']);
   const strategies=[
    {name:'Cash purchase',sources:0,detail:'No new acquisition financing.'},
    {name:'Hard money',sources:hard,detail:'Uses only a documented hard-money commitment; confirm LTC/LTV, points, draw schedule, interest, fees and exit requirements.'},
    {name:'Private money',sources:privateLoan,detail:'Uses only a documented private loan commitment; confirm rate, collateral, term, fees and repayment.'},
    {name:'Seller carryback',sources:sellerNote,detail:'Seller note reduces cash due but remains debt; lien priority and any senior-lender approval must be documented.'},
-   {name:'Subject-to existing mortgage',sources:subjectLoan,detail:'Existing debt remains in seller name unless lender formally releases them. Loan balance is not cash in hand; do not subtract it as closing cash unless it actually pays an acquisition obligation.'},
+   {name:'Subject-to existing mortgage',uses:[subjectDown,subjectSellerCash,arrears,closing,repairs,reserves,lenderFees,holding,other].every(v=>v!==null)?subjectDown+subjectSellerCash+arrears+closing+repairs+reserves+lenderFees+holding+other:null,sources:0,detail:'Existing mortgage balance is not cash available and is not subtracted from the cash requirement. Calculate seller consideration/down payment, arrears, transfer/closing, repairs, reserves and other verified upfront uses. Existing debt remains in seller name unless lender formally releases them.'},
    {name:'JV / partner capital',sources:partner,detail:'Partner contribution counts only when committed and documented; define ownership, control, capital return and profit split.'},
    {name:'Combined financing stack',sources:[hard,privateLoan,sellerNote,partner,sellerCredit].every(v=>v!==null)?hard+privateLoan+sellerNote+partner+sellerCredit:null,detail:'Combines documented sources only. Check lien priority, lender consent, seller-credit limits and duplicate counting.'}
   ];
   const rows=strategies.map(s=>{
-   const totalUses=uses;
+   const totalUses=s.uses!==undefined?s.uses:uses;
    const knownSources=s.sources===0?0:s.sources;
    const availableCash=buyerCash;
    const gap=totalUses!==null&&knownSources!==null?Math.max(0,totalUses-knownSources-(availableCash||0)):null;
    return {...s,totalUses,knownSources,availableCash,cashGap:gap,missing:totalUses===null?missing:[],status:totalUses===null?'Need complete cost inputs':knownSources===null?'Need documented financing amount':gap===0?'Covered by entered sources':'Additional cash needed'};
   });
   const lowest=rows.filter(r=>r.cashGap!==null).sort((a,b)=>a.cashGap-b.cashGap)[0]||null;
-  return {uses,missing,buyerCash,rows,lowest,inputs:{price,closing,repairs,arrears,reserves,lenderFees,holding,other,hard,privateLoan,sellerNote,subjectLoan,partner,sellerCredit}};
+  return {uses,missing,buyerCash,rows,lowest,inputs:{price,closing,repairs,arrears,reserves,lenderFees,holding,other,hard,privateLoan,sellerNote,subjectLoan,partner,sellerCredit,subjectDown,subjectSellerCash}};
  }
  function render(h={}){
   const r=calculate(h),fmt=money;
