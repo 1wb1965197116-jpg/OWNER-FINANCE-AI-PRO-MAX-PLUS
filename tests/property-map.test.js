@@ -23,7 +23,7 @@ test('Street view link uses only the user-confirmed coordinate match',async()=>{
  matches.children[0].click();
  const street=popupContent.children.find(x=>x&&x.tag==='a'&&x.textContent==='Open Street View');
  assert.ok(street);
- assert.equal(street.href,'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=40.2766891,-74.0224576');
+ assert.equal(street.href,'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=40.2766891%2C-74.0224576');
  assert.equal(street.target,'_blank');
  response=[];
  await ctx.window.showPropertyOnMap('https://waze.com/ul?q=unknown&navigate=yes','street');
