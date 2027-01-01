@@ -67,7 +67,7 @@
   if(s){out.push(field("Seller name",s.name),field("Seller asking price",s.price),field("Seller financing statement",s.finance),field("Seller notes",s.notes), "Contact permission: "+(s.permission?"Recorded as "+clean(s.permission):"Not established; do not contact until confirmed."));}
   const offers=Array.isArray(ctx.offers)?ctx.offers:[];
   out.push("Buyer offers recorded: "+offers.length+".");
-  if(offers.length){offers.forEach((o,i)=>out.push((i+1)+". "+clean(o.buyer||"Buyer not named")+" — "+(present(o.price)?money(o.price):"price unknown")+"; status "+clean(o.status||"not set")+"; terms "+clean(o.terms||"not recorded")));out.push("Recorded offers are not treated as accepted or funded; no buyer commitment is assumed from a draft or unaccepted offer.");}
+  if(offers.length){offers.forEach((o,i)=>out.push((i+1)+". "+clean(o.buyer||"Buyer not named")+" — "+(present(o.price)?money(o.price):"price unknown")+"; status "+clean(o.status||"not set")+"; terms "+clean(o.terms||"not recorded")));out.push("Recorded offers are not treated as accepted or funded. No buyer commitment is assumed from a draft or unaccepted offer.");}
   else out.push("No buyer offers are recorded. No buyer commitment is assumed.");
   out.push("","7. DUE DILIGENCE AND RISKS");
   const risks=[];
