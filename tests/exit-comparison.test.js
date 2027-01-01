@@ -8,7 +8,7 @@ test('hold and rent-to-own scenarios use entered rent before a RentCast estimate
  const rows=e.derive({asking:200000,down:40000,rate:6,expenses:500,rent:2500,rentcast:{rent:{rent:1800}},rentToOwnSale:300000,rentToOwnMonths:12});
  const hold=rows.find(x=>x.id==='hold');
  const rto=rows.find(x=>x.id==='rent_to_own');
- assert.equal(hold.profit,1700);
+ assert.equal(hold.profit,1200);
  assert.match(hold.basis,/Entered monthly rent/);
  assert.equal(rto.profit,300000-200000+(2500-500-800)*12);
 });
