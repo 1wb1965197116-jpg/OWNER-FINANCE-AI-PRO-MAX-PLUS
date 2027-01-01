@@ -93,7 +93,7 @@
   const eligible=b.permission==="Yes — documented opt-in"&&b.status==="Active";if(b.status==="Do not contact"||b.permission==="No"||b.permission==="Opted out"){el("agentOutreachNotice").textContent="Outreach blocked: this buyer is marked do-not-contact or has no/withdrawn permission.";return;}
   const draft={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),buyerId,dealId:d.id,buyer:b.company||b.name,address:d.address,score,eligible,created:new Date().toISOString(),status:"Draft — owner review required",subject:"Property opportunity for review",body:"Hello "+(b.name||"there")+",\n\nI have a property opportunity that may fit your stated buying criteria.\nProperty: "+(d.address||"Address available on request")+"\nAsking price: "+(d.asking?money(d.asking):"Not provided")+"\nStrategy: "+(d.strategy||"Not specified")+"\n\nPlease let me know if you would like the verified property package and additional details. No offer or representation is made by this message.\n\nRegards"};
   outreachDrafts.unshift(draft);write(OUTREACH_KEY,outreachDrafts);renderOutreach();
-  el("agentOutreachNotice").textContent=eligible?"Draft prepared. Buyer is marked opted-in and active, but the owner must review and approve before sending. No message was sent.":"Draft prepared only. This buyer is not currently eligible for outreach because documented opt-in and Active status are both required.";
+  el("agentOutreachNotice").textContent=eligible?"Draft prepared. Buyer is marked opted-in and active. Owner approval is mandatory before sending; the owner must review and approve. No message was sent.":"Draft prepared only. This buyer is not currently eligible for outreach because documented opt-in and Active status are both required.";
   go("agents");
  }
  function renderOutreach(){
@@ -149,7 +149,7 @@
   if(editId){buyerProfiles=buyerProfiles.map(x=>x.id===editId?{...x,...b}:x)}else buyerProfiles.unshift(b);
   write(BUYERS_KEY,buyerProfiles);if(!editId)mergeNewBuyerToCloud(b);el("buyerProfileForm").reset();delete el("buyerProfileForm").dataset.editId;el("buyerProfileSave").textContent="Save buyer profile";el("agentBuyerFormStatus").textContent="Buyer profile saved locally. Details and opt-in must be independently verified.";renderBuyers();renderMatches();
   try{window.dispatchEvent(new CustomEvent("ofpm:buyer-profiles-updated"))}catch{}
-  currentDeals().filter(d=>["complete","partial"].includes(d.autoUnderwriting?.status)).forEach(d=>autoPrepareDealFlow(d,true));
+  currentDeals().filter(d=>!d.sellerLeadId&&["complete","partial"].includes(d.autoUnderwriting?.status)).forEach(d=>autoPrepareDealFlow(d,true));
  }
  const FLOW_KEY="ofpmplus_auto_deal_flow_v1";
 
