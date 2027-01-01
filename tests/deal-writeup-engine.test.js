@@ -31,3 +31,16 @@ test('uses linked seller record and recorded offers without inventing commitment
  assert.match(text,/Buyer B/);
  assert.match(text,/No buyer commitment is assumed/);
 });
+
+test('includes every calculated exit scenario and labels missing inputs without inventing results',()=>{
+ const text=OwnerFinanceDealWriteup.build({asking:200000,arv:325000,repairs:40000,closing:8000},{
+  derivedExits:[
+   {label:'Wholesale assignment',profit:10000,unit:'one-time',days:null,basis:'Capped by spread'},
+   {label:'Hold and rent',profit:null,unit:'per month',missing:['monthly operating expenses'],basis:'Rent less expenses and interest'}
+  ]
+ });
+ assert.match(text,/CALCULATED EXIT SCENARIOS/);
+ assert.match(text,/Wholesale assignment: \$10,000 one-time/);
+ assert.match(text,/Hold and rent: Unknown — missing monthly operating expenses/);
+ assert.match(text,/different measures and must not be ranked/);
+});
