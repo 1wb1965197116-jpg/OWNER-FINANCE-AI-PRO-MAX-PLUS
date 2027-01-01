@@ -2,6 +2,9 @@
 const {PDFDocument}=require('pdf-lib');
 module.exports=function make({json,send,readBody,originOkay,currentSession,tx,setUser,workspaceKey,encryptWorkspace,decryptWorkspace,ready}) {
  const prefix='signnow_packet_';
+ const legacy=require('./signwell-attachment')({tx,setUser,encryptWorkspace,decryptWorkspace,fetchPdf:async()=>{throw Error('Historical records are read-only.')}});
+ async function listLegacy(u){return tx(async c=>{await setUser(c,u.id);const q=await c.query("SELECT client_record_id,nonce,auth_tag,ciphertext FROM workspace_records WHERE record_type='user_setting' AND client_record_id LIKE 'signwell_packet_%' ORDER BY updated_at DESC LIMIT 200");return q.rows.map(decryptWorkspace).map(p=>({...p,eid:'sw-'+p.eid,provider:'SignWell',historical:true}))})}
+
  const attachment=require('./signnow-attachment')({tx,setUser,encryptWorkspace,decryptWorkspace,fetchPdf:async id=>Buffer.from(await (await api('/document/'+encodeURIComponent(id)+'/download')).arrayBuffer())});
  async function list(u){return tx(async c=>{await setUser(c,u.id);const q=await c.query("SELECT client_record_id,nonce,auth_tag,ciphertext FROM workspace_records WHERE record_type='user_setting' AND client_record_id LIKE 'signnow_packet_%' ORDER BY updated_at DESC LIMIT 200");return q.rows.map(decryptWorkspace)})}
  async function save(u,p){return tx(async c=>{await setUser(c,u.id);const e=encryptWorkspace(p);await c.query("INSERT INTO workspace_records(user_id,record_type,client_record_id,schema_version,encryption_key_version,nonce,auth_tag,ciphertext,safe_metadata) VALUES($1,'user_setting',$2,1,1,$3,$4,$5,'{}'::jsonb) ON CONFLICT(user_id,record_type,client_record_id) DO UPDATE SET nonce=EXCLUDED.nonce,auth_tag=EXCLUDED.auth_tag,ciphertext=EXCLUDED.ciphertext,updated_at=now()",[u.id,prefix+p.eid,e.nonce,e.authTag,e.ciphertext])})}
@@ -13,8 +16,8 @@ module.exports=function make({json,send,readBody,originOkay,currentSession,tx,se
  if(req.method==='POST'&&!originOkay(req))return json(res,403,{error:'Request origin check failed.'});
  if(req.method==='GET'&&url==='/api/esign/mode')return json(res,200,{mode:'test',provider:'SignNow sandbox',configured:!!process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN});
  try{
- if(req.method==='GET'&&url==='/api/esign/packets')return json(res,200,{packets:await list(u)});
- if(req.method==='GET'&&url.startsWith('/api/esign/property-documents?')){const id=new URL(url,'http://localhost').searchParams.get('dealId')||'';if(!/^[A-Za-z0-9_-]{1,128}$/.test(id))return json(res,400,{error:'Invalid property.'});return json(res,200,{documents:await attachment.list(u.id,id)})}
+ if(req.method==='GET'&&url==='/api/esign/packets')return json(res,200,{packets:[...(await list(u)).map(p=>({...p,provider:'SignNow sandbox'})),...await listLegacy(u)]});
+ if(req.method==='GET'&&url.startsWith('/api/esign/property-documents?')){const id=new URL(url,'http://localhost').searchParams.get('dealId')||'';if(!/^[A-Za-z0-9_-]{1,128}$/.test(id))return json(res,400,{error:'Invalid property.'});const [a,b]=await Promise.all([attachment.list(u.id,id),legacy.list(u.id,id)]);return json(res,200,{documents:[...a,...b.map(d=>({...d,packetId:'sw-'+d.packetId}))]})}
  if(req.method==='POST'&&url==='/api/esign/locate'){const b=await readBody(req,8*1024*1024);if(typeof b.pdf!=='string'||!/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(b.pdf))return json(res,400,{error:'Select a valid PDF.'});const bytes=Buffer.from(b.pdf,'base64');if(bytes.length>5*1024*1024||bytes.subarray(0,5).toString()!=='%PDF-')return json(res,400,{error:'Select a PDF no larger than 5 MB.'});try{return json(res,200,await require('./signature-locator')(bytes))}catch{return json(res,422,{error:'Could not safely detect lines. Enter positions manually.'})}}
  if(req.method==='POST'&&url==='/api/esign/create'){
   if(!process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN)return json(res,503,{error:'Set SIGNNOW_SANDBOX_ACCESS_TOKEN for SignNow test mode.'});
@@ -29,16 +32,16 @@ module.exports=function make({json,send,readBody,originOkay,currentSession,tx,se
   try{await j('/document/'+v.id,'PUT',{fields})}catch{return json(res,502,{error:'Sandbox draft created but fields could not be added. Check SignNow before retrying.',packetEid:v.id})}
   return json(res,201,{packet:record});
  }
- const m=url.match(/^\/api\/esign\/packets\/([A-Za-z0-9-]+)\/(send|status|download|stored)$/);if(!m)return json(res,404,{error:'Not found.'});const p=(await list(u)).find(x=>x.eid===m[1]);if(!p)return json(res,404,{error:'Packet not found.'});
+ const m=url.match(/^\/api\/esign\/packets\/([A-Za-z0-9-]+)\/(send|status|download|stored)$/);if(!m)return json(res,404,{error:'Not found.'});if(m[1].startsWith('sw-')){if(req.method!=='GET'||m[2]!=='stored')return json(res,403,{error:'Historical SignWell packets are read-only.'});const old=(await listLegacy(u)).find(x=>x.eid===m[1]);if(!old)return json(res,404,{error:'Packet not found.'});const stored=await legacy.stored(u.id,m[1].slice(3));if(!stored)return json(res,404,{error:'No saved signed PDF.'});return send(res,200,Buffer.from(stored.dataBase64,'base64'),'application/pdf',{'Content-Disposition':'attachment; filename="signed-packet.pdf"'})}const p=(await list(u)).find(x=>x.eid===m[1]);if(!p)return json(res,404,{error:'Packet not found.'});
  if(m[2]==='stored'&&req.method==='GET'){const r=await attachment.stored(u.id,p.eid);if(!r)return json(res,404,{error:'No saved PDF.'});return send(res,200,Buffer.from(r.dataBase64,'base64'),'application/pdf',{'Content-Disposition':'attachment; filename="signed-packet.pdf"'})}
  if(!process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN)return json(res,503,{error:'Set SIGNNOW_SANDBOX_ACCESS_TOKEN for SignNow test mode.'});
  if(m[2]==='send'&&req.method==='POST'){return json(res,503,{error:'Sending is disabled until sandbox placement and signing workflow are verified.'})}
  if((m[2]==='status'||m[2]==='download')&&req.method==='GET'){
  const v=await (await api('/document/'+p.eid)).json();const inv=v.field_invites;
- if(p.status!=='draft'){if(!Array.isArray(inv)||inv.length!==p.signers.length)throw Error('Cannot verify all signer statuses.');p.status=inv.every(x=>x.status==='fulfilled')?'completed':'pending';p.documentGroupStatus=p.status;await save(u,p)}
+ if(p.status!=='draft'){if(!Array.isArray(inv)||inv.length!==p.signers.length||!p.signers.every((signer,i)=>inv.filter(x=>x.role==='Signer '+(i+1)&&String(x.email||'').toLowerCase()===signer.email.toLowerCase()).length===1))throw Error('Cannot verify all signer statuses.');p.status=inv.every(x=>x.status==='fulfilled')?'completed':'pending';p.documentGroupStatus=p.status;await save(u,p)}
  if(p.status==='completed'){try{p.attachment=await attachment.attach(u.id,p)}catch{p.attachment={state:'failed',message:'Saving signed PDF failed; refresh status to retry.'}}await save(u,p)}
  if(m[2]==='status')return json(res,200,{packet:p});if(p.status!=='completed')return json(res,409,{error:'Signed packet is not complete.'});const stored=await attachment.stored(u.id,p.eid);const bytes=stored?Buffer.from(stored.dataBase64,'base64'):Buffer.from(await (await api('/document/'+p.eid+'/download')).arrayBuffer());if(bytes.subarray(0,5).toString()!=='%PDF-')throw Error('Invalid signed PDF.');return send(res,200,bytes,'application/pdf',{'Content-Disposition':'attachment; filename="signed-packet.pdf"'})}
  return json(res,405,{error:'Method not allowed.'});
- }catch(e){return json(res,502,{error:String(e.message||'Signing operation failed').slice(0,500)})}
+ }catch{return json(res,502,{error:'SignNow sandbox operation failed. Check the sandbox before retrying.'})}
  }
 };

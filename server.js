@@ -743,7 +743,7 @@ const server=http.createServer(async(req,res)=>{
  if(req.method==="GET"&&url==="/api/voice-config")return json(res,200,{provider:process.env.VOICE_PROVIDER||"browser"});
  if(req.method==="GET"&&url==="/api/health")return json(res,200,{ok:true,app:"OWNER FINANCE AI PRO MAX PLUS",aiConfigured:Boolean(process.env.OPENAI_API_KEY),rentcastConfigured:Boolean(process.env.RENTCAST_API_KEY),databaseConfigured:Boolean(pool),databaseReady:dbReady,backgroundAutomationActive:Boolean(automationWorkerStop),databaseProvisioningAvailable:Boolean(process.env.ADMIN_DATABASE_URL&&String(process.env.DB_SETUP_TOKEN||"").length>=32),cloudEncryptionConfigured:Boolean(workspaceKey())});
  if(url.startsWith("/api/buyer-portal/"))return handleBuyerPortal(req,res,url);
- if(url.startsWith("/api/esign/"))return handleEsign(req,res,url);
+ if(url.startsWith("/api/esign/"))return handleEsign(req,res,req.url||url);
  if(url.startsWith("/api/outreach/"))return handleOutreach(req,res,url);
  if(url.startsWith("/api/auth/"))return handleAuth(req,res,url);
  if(url.startsWith("/api/workspace/"))return handleWorkspace(req,res,url);
