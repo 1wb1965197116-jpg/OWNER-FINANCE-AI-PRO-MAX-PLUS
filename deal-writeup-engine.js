@@ -51,6 +51,12 @@
    const loan=Math.max(0,p-down),m=rate/1200,n=years*12,payment=m?loan*m/(1-Math.pow(1+m,-n)):loan/n,monthly=payment+expenses;
    out.push("Illustrative loan amount: "+money(loan)+". Estimated principal and interest: "+money(payment)+"/month. Entered expenses: "+money(expenses)+"/month. Preliminary monthly cash flow before any omitted costs: "+money(rent-monthly)+"/month.");
   }else out.push("Monthly cash flow / debt service: Not calculated as a complete result. Required inputs include price, down payment, interest rate, term, rent and operating expenses.");
+  if(String(d.strategy||"").toLowerCase().includes("cash")&&down!==null&&(down>0||rate!==null)){
+   const loan=Math.max(0,(p??0)-down),m=rate===null?null:rate/1200,n=years*12,pi=m===null?null:(m?loan*m/(1-Math.pow(1+m,-n)):loan/n);
+   out.push("FINANCING CONSISTENCY WARNING: The selected strategy is Cash purchase, but the saved down payment / interest-rate inputs imply a possible financed scenario. These assumptions conflict; neither financing nor cash availability is verified.");
+   out.push("Separate all-cash scenario: acquisition debt and principal/interest payment are $0; monthly operating result before omitted costs is "+(rent!==null&&expenses!==null?money(rent-expenses)+"/month":"Unknown because rent or expenses are missing")+". Cash required must include the full purchase price plus repairs, closing costs, reserves and other uses, less only documented credits or funding.");
+   out.push("Separate hypothetical financed scenario: "+(p!==null&&down!==null&&rate!==null?money(loan)+" loan at "+clean(d.rate)+"% for "+years+" years; estimated principal and interest "+money(pi)+"/month. This is a mathematical illustration only, not a lender quote, approval or confirmed loan structure.":"Loan amount/payment cannot be calculated until price, down payment, rate and term are entered."));
+  }
   if(d.metrics&&present(d.metrics.cash))out.push("App calculator's displayed cash figure: "+money(d.metrics.cash)+"; treat as a partial estimate if any cost inputs above are blank.");
   out.push("","4. FINANCING AND BACKEND FUNDING");
   const plan=d.initialCashPlan||d.cashPlan||d.backendFunding||{};
