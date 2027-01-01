@@ -72,7 +72,7 @@
   const note=$("bufferProposalNotes");const extra="Imported from first-stop lead comparison. Property type: "+($("lcPropertyType")?.value||"Unknown")+"; units/suites: "+($("lcUnits")?.value||"Unknown")+"; occupancy: "+($("lcOccupancy")?.value||"Unknown")+"%; existing mortgage balance: "+($("lcMortgage")?.value||"Unknown")+"; existing monthly mortgage payment: "+($("lcMortgagePayment")?.value||"Unknown")+". Annual NOI and debt service should be verified before proposing terms. All imported data remains unverified.";
   if(note&&!note.value.includes("Imported from first-stop lead comparison"))note.value=(note.value.trim()?note.value.trim()+"\n":"")+extra;
   const nav=document.querySelector('[data-view="finance"]');if(nav)nav.click();
-  $("bufferProposalBuilder")?.scrollIntoView({behavior:"smooth",block:"start"});
+  $("sellerProposalBuilder")?.scrollIntoView({behavior:"smooth",block:"start"});
   $("bufferProposalStatus").textContent="Comparison figures copied into the offer generator. Review every field; nothing was sent to the seller.";
  }
  function route(id){
