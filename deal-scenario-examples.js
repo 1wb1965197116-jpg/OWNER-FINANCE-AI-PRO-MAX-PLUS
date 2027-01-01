@@ -29,7 +29,7 @@
     landLotSqft:12000,barnSqft:800,barnFit:'yes',barnZoning:'yes',houseSqft:900,houseFit:'yes',houseZoning:'yes',
     houseSale:260000,houseExtraCosts:10000,barnLivingSqft:500,barnReadyExtra:15000,barnConversionCostRate:110,barnConversionQuoteRate:145,barnLayoutFit:'yes',barnConversionZoning:'yes',barnReadyDesign:'yes'
    },
-   initialCashPlan:{closing:8000,repairs:30000,arrears:3000,reserves:5000,lenderFees:4000,holdingCosts:3000,otherCosts:2000,hardMoneyLoanProceeds:160000,privateMoneyLoanProceeds:10000,sellerCarrybackAmount:15000,partnerCashContribution:10000,approvedSellerCredit:2000,buyerCashContribution:15000,subjectToDown:10000,subjectToSellerCash:5000,subjectToCosts:6000,subjectToArrears:3000}
+   initialCashPlan:{closing:8000,repairs:30000,arrears:3000,reserves:5000,lenderFees:4000,holdingCosts:3000,otherCosts:2000,hardMoneyLoanProceeds:160000,privateMoneyLoanProceeds:10000,sellerCarrybackAmount:15000,partnerCashContribution:10000,approvedSellerCredit:2000,buyerCashContribution:15000,backendClosingFinanced:5000,backendRepairsFinanced:10000,backendArrearsFinanced:0,backendReservesFinanced:0,backendHoldingFinanced:0,backendOtherFinanced:0,contractorDeferredAmount:5000,subjectToDown:10000,subjectToSellerCash:5000,subjectToCosts:6000,subjectToArrears:3000}
   };
  }
  function build(){
