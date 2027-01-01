@@ -3,7 +3,7 @@
  const KEY="ofpmplus_lender_directory_v1";
  const $=id=>document.getElementById(id);
  const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
- const num=v=>{if(v===null||v===undefined||String(v).trim()==="")return null;const n=Number(String(v).replace(/[$,\\s]/g,""));return Number.isFinite(n)&&n>=0?n:null};
+ const num=v=>{if(v===null||v===undefined||String(v).trim()==="")return null;const n=Number(String(v).replace(/[$,\s]/g,""));return Number.isFinite(n)&&n>=0?n:null};
  const money=v=>v===null?"Unknown":new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0}).format(v);
  function load(){try{const x=JSON.parse(localStorage.getItem(KEY)||"[]");return Array.isArray(x)?x:[]}catch{return[]}}
  function save(rows){localStorage.setItem(KEY,JSON.stringify(rows))}
