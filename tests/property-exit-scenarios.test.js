@@ -8,8 +8,8 @@ require('../property-exit-scenarios');
 test('each incoming property receives its own exit scenario set',()=>{
  const a=OwnerFinancePropertyExitScenarios.analyze({address:'1 Main St',price:100000});
  const b=OwnerFinancePropertyExitScenarios.analyze({address:'2 Main St',price:250000});
- assert.equal(a.rows.length,29);
- assert.equal(b.rows.length,29);
+ assert.equal(a.rows.length,30);
+ assert.equal(b.rows.length,30);
  assert.equal(a.deal.asking,100000);
  assert.equal(b.deal.asking,250000);
  assert.notEqual(a.deal.address,b.deal.address);
