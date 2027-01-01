@@ -24,7 +24,7 @@
   const d=read(DEALS).find(x=>String(x.sellerLeadId||"")===String(s.id)||String(x.id||"")===String(s.convertedDealId||""));
   const vals={
    lcPropertyType:s.propertyType||d?.propertyType||"Unknown",lcUnits:s.units||d?.units||"",
-   lcPrice:s.price||d?.asking||"",lcArv:s.estimatedValue||d?.arv||"",lcRepairs:s.repairs||d?.repairs||"",
+   lcPrice:s.price||d?.asking||"",lcArv:s.estimatedValue||d?.arv||"",lcRepairs:s.repairs||"",
    lcCosts:s.closing||d?.closing||"",lcGross:s.annualGrossIncome||"",lcOpex:s.annualOperatingExpenses||"",
    lcOccupancy:s.occupancy||"",lcDebtService:s.annualDebtService||"",lcBuyerPrice:s.buyerPrice||"",
    lcDown:s.proposedDownPayment||"",lcMortgage:s.existingMortgageBalance||"",lcMortgagePayment:s.existingMonthlyMortgagePayment||""
