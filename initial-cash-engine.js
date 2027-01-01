@@ -51,8 +51,8 @@
    const totalUses=s.uses!==undefined?s.uses:uses;
    const knownSources=s.sources===0?0:s.sources;
    const availableCash=buyerCash;
-   const gap=totalUses!==null&&knownSources!==null?Math.max(0,totalUses-knownSources-(availableCash||0)):null;
-   return {...s,totalUses,knownSources,availableCash,cashGap:gap,missing:totalUses===null?missing:[],status:totalUses===null?'Need complete cost inputs':knownSources===null?'Need documented financing amount':gap===0?'Covered by entered sources':'Additional cash needed'};
+   const gap=totalUses!==null&&knownSources!==null&&availableCash!==null?Math.max(0,totalUses-knownSources-availableCash):null;
+   return {...s,totalUses,knownSources,availableCash,cashGap:gap,missing:totalUses===null?missing:[],status:totalUses===null?'Need complete cost inputs':knownSources===null?'Need documented financing amount':availableCash===null?'Need buyer cash contribution':gap===0?'Covered by entered sources':'Additional cash needed'};
   });
   const lowest=rows.filter(r=>r.cashGap!==null).sort((a,b)=>a.cashGap-b.cashGap)[0]||null;
   return {uses,missing,buyerCash,rows,lowest,inputs:{price,closing,repairs,arrears,reserves,lenderFees,holding,other,hard,privateLoan,sellerNote,subjectLoan,partner,sellerCredit,subjectDown,subjectSellerCash,backendClosing,backendRepairs,backendArrears,backendReserves,backendHolding,backendOther,contractorDeferred,backendTotal}};
