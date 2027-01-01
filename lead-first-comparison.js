@@ -58,6 +58,23 @@
   if(!write(CRM,rows)){$("leadCompareStatus").textContent="Could not save to this device. Check available storage.";return}
   $("leadCompareStatus").textContent="Comparison inputs saved to this seller lead on this device. Cloud sync remains separate.";
  }
+ function sendToOffer(){
+  const s=leads().find(x=>String(x.id)===currentId);if(!s){$("leadCompareStatus").textContent="Select a lead first.";return}
+  const copy=(from,to)=>{const src=$(from),dst=$(to);if(src&&dst&&String(src.value).trim()!=="")dst.value=src.value};
+  copy("lcPrice","bufferPrice");copy("lcArv","bufferArv");copy("lcRepairs","bufferRepairs");copy("lcCosts","bufferClosing");
+  if(num($("lcDown")?.value)!==null)copy("lcDown","bufferCashDown");
+  const monthlyGross=num($("lcGross")?.value),monthlyOpex=num($("lcOpex")?.value);
+  if(monthlyGross!==null&&$("bufferRent"))$("bufferRent").value=String(Math.round(monthlyGross/12));
+  if(monthlyOpex!==null&&$("bufferExpenses"))$("bufferExpenses").value=String(Math.round(monthlyOpex/12));
+  const sellerSel=$("bufferProposalSellerLead");if(sellerSel){sellerSel.value=String(s.id);sellerSel.dispatchEvent(new Event("change",{bubbles:true}))}
+  if($("bufferProposalAddress")&&String($("bufferProposalAddress").value).trim()==="")$("bufferProposalAddress").value=s.address||"";
+  if($("bufferProposalSeller")&&String($("bufferProposalSeller").value).trim()==="")$("bufferProposalSeller").value=s.name||"";
+  const note=$("bufferProposalNotes");const extra="Imported from first-stop lead comparison. Property type: "+($("lcPropertyType")?.value||"Unknown")+"; units/suites: "+($("lcUnits")?.value||"Unknown")+"; occupancy: "+($("lcOccupancy")?.value||"Unknown")+"%; existing mortgage balance: "+($("lcMortgage")?.value||"Unknown")+"; existing monthly mortgage payment: "+($("lcMortgagePayment")?.value||"Unknown")+". Annual NOI and debt service should be verified before proposing terms. All imported data remains unverified.";
+  if(note&&!note.value.includes("Imported from first-stop lead comparison"))note.value=(note.value.trim()?note.value.trim()+"\n":"")+extra;
+  const nav=document.querySelector('[data-view="finance"]');if(nav)nav.click();
+  $("bufferProposalBuilder")?.scrollIntoView({behavior:"smooth",block:"start"});
+  $("bufferProposalStatus").textContent="Comparison figures copied into the offer generator. Review every field; nothing was sent to the seller.";
+ }
  function route(id){
   refresh(id);
   const nav=document.querySelector('[data-view="lead-compare"]');if(nav)nav.click();
@@ -67,6 +84,7 @@
   refresh();
   $("leadCompareSelect")?.addEventListener("change",e=>load(e.target.value));
   $("runLeadFirstCompare")?.addEventListener("click",compare);
+  $("sendLeadCompareToOffer")?.addEventListener("click",sendToOffer);
   $("clearLeadCompare")?.addEventListener("click",()=>{fields.forEach(k=>{if($(k))$(k).value=""});$("leadCompareResults").innerHTML="";$("leadCompareStatus").textContent="Inputs cleared. Saved lead records were not changed.";});
   const saveBtn=document.createElement("button");saveBtn.type="button";saveBtn.className="secondary";saveBtn.textContent="Save comparison inputs to lead";saveBtn.addEventListener("click",save);$("clearLeadCompare")?.parentElement?.appendChild(saveBtn);
   document.addEventListener("ofpm:lead-comparison-ready",e=>route(e.detail?.sellerLeadId||""));
