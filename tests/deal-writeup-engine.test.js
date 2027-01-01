@@ -53,3 +53,10 @@ test('flags cash-purchase versus loan assumptions and separates both scenarios',
  assert.match(text,/\$192,000 loan at 7% for 30 years/);
  assert.match(text,/DSCR using NOI divided by principal-and-interest only: 1\.49x/);
 });
+
+test('records explicit acquisition funding method and avoids cash conflict when loan is selected',()=>{
+ const text=OwnerFinanceDealWriteup.build({address:'705 Daffodil Dr, Jackson, NJ',strategy:'Cash purchase',financingMode:'loan',asking:200000,down:8000,rate:7,years:30});
+ assert.match(text,/Selected acquisition funding method: New lender loan/);
+ assert.doesNotMatch(text,/FINANCING CONSISTENCY WARNING/);
+ assert.match(text,/not proof of funds, lender approval or seller agreement/);
+});
