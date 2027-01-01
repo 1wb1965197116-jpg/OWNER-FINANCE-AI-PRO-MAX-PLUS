@@ -13,7 +13,7 @@
   const cash=window.InitialCashEngine?.calculate({...context.base,initialCashPlan:context.initialCash})||null;
   const stack=cash?.rows?.find(x=>x.name==="Combined financing stack"),need=stack?.cashGap??null;
   const property=context.property||{},ptype=String(property.propertyType||property.type||"").toLowerCase(),state=String(property.state||"").toUpperCase(),credit=num(property.borrowerCreditScore);
-  const purchase=num(context.base?.purchasePrice),repairs=num(context.base?.repairs),basis=purchase!==null&&repairs!==null?purchase+repairs:null;
+  const purchase=num(context.base?.purchasePrice),repairs=num(context.base?.repairs),closing=num(context.base?.closingCosts),arv=num(context.base?.resalePrice),basis=purchase!==null&&repairs!==null?purchase+repairs+(closing||0):null;
   const candidates=rows.map(r=>{
    const age=r.verifiedAt?Math.floor((Date.now()-new Date(r.verifiedAt).getTime())/86400000):Infinity,fresh=Number.isFinite(age)&&age>=0&&age<=90,blockers=[],unknowns=[];
    if(!r.active)blockers.push("Inactive");if(!r.verified)blockers.push("Not verified");if(!fresh)blockers.push("Reverify (older than 90 days)");
@@ -21,7 +21,7 @@
    if(r.propertyTypes?.length){if(!ptype)unknowns.push("Property type missing");else if(!r.propertyTypes.some(t=>t==="any"||ptype.includes(t)))blockers.push("Property type mismatch")}
    if(r.states?.length){if(!state)unknowns.push("Property state missing");else if(!r.states.includes("ALL")&&!r.states.includes(state))blockers.push("State mismatch")}
    if(r.minCredit!==null&&r.minCredit!==undefined){if(credit===null)unknowns.push("Borrower credit score missing");else if(credit<r.minCredit)blockers.push("Credit below minimum")}
-   for(const [key,label] of [["maxLtv","LTV"],["maxLtc","LTC"]])if(r[key]!==null&&r[key]!==undefined){if(basis===null||need===null)unknowns.push(label+" inputs missing");else if(basis>0&&need/basis*100>r[key])blockers.push(label+" limit exceeded")}
+   if(r.maxLtv!==null&&r.maxLtv!==undefined){if(arv===null||need===null)unknowns.push("ARV missing for LTV screen");else if(arv>0&&need/arv*100>r.maxLtv)blockers.push("LTV limit exceeded")}if(r.maxLtc!==null&&r.maxLtc!==undefined){if(basis===null||need===null)unknowns.push("Cost basis missing for LTC screen");else if(basis>0&&need/basis*100>r.maxLtc)blockers.push("LTC limit exceeded")}
    return {...r,age,fresh,blockers,unknowns,eligible:!blockers.length&&!unknowns.length};
   }).sort((a,b)=>Number(b.eligible)-Number(a.eligible)||a.blockers.length-b.blockers.length||a.unknowns.length-b.unknowns.length||(b.availableCapital||0)-(a.availableCapital||0));
   const section=document.createElement("section");section.className="panel lender-match-panel";
