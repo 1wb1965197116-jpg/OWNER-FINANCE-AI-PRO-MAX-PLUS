@@ -1828,10 +1828,6 @@ document.getElementById("sendNegotiationText")?.addEventListener("click",async()
  catch(e){status.textContent="Could not send: "+e.message}
  finally{document.getElementById("outreachSeller").value=oldSeller;document.getElementById("outreachContent").value=oldContent;await refreshOutreach()}
 });
- catch(e){document.getElementById("textNegotiationStatus").textContent=e.message+" Check outreach history before retrying."}
- finally{document.getElementById("sendNegotiationText").disabled=false;await refreshOutreach()}
- }finally{document.getElementById("outreachSeller").value=oldSeller;document.getElementById("outreachContent").value=oldContent}
-});
 document.addEventListener("click",e=>{if(e.target.closest('[data-view="text-negotiation"]'))refreshTextNegotiationChoices()});
 
  const overview=document.getElementById('allExitsOverview'),full=document.getElementById('allExitsFull');if(!overview||!full||!window.AllExits)return;
