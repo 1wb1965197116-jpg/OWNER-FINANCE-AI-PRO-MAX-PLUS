@@ -32,7 +32,7 @@
   const make=(label,req,fn,unit,why,days)=>{
    const missing=req.filter(k=>vals[k]===null||(k==='years'&&vals[k]<=0)).map(k=>labels[k]);
    const usesRehab=req.includes('repairs')||label===names[0];
-   const budget=rehab;
+   const budget=rehabBudget(d,areaRates);
    why+=usesRehab?' Rehab basis: '+(budget.value===null?'unknown ('+budget.source+')':'$'+budget.value.toLocaleString()+' total ('+budget.source+')')+'.':' This calculation does not use the rehab budget.';
    return {label,value:missing.length?null:fn(),unit,missing,why,days:days!=null&&days>=0?days:null};
   };
