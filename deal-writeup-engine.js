@@ -58,10 +58,21 @@
   if(fundingKeys.some(x=>present(x[1])))fundingKeys.forEach(x=>out.push(field(x[0],x[1])));
   else out.push("No documented backend funding amounts are saved. Possible structures to investigate include seller carryback, lender financing, rehab financing, contractor deferral, partner capital and a properly documented second lien. None is committed or assumed available.");
   out.push("Backend financing is debt or deferred payment, not free money. Include repayment, lien priority, fees, maturity, consent and closing treatment; do not count the same source twice.");
-  out.push("","5. EXIT STRATEGIES TO UNDERWRITE");
+  out.push("","5. CALCULATED EXIT SCENARIOS");
+  const scenarios=Array.isArray(ctx.derivedExits)?ctx.derivedExits:[];
+  if(scenarios.length){
+   scenarios.forEach(r=>{
+    const value=r.profit===null||r.profit===undefined?"Unknown — missing "+(Array.isArray(r.missing)?r.missing.join(", "):"required inputs"):money(r.profit)+" "+clean(r.unit||"estimated");
+    out.push(clean(r.label)+": "+value+".");
+    if(present(r.days))out.push("  Estimated time: "+clean(r.days)+" days.");
+    if(present(r.basis))out.push("  Calculation basis: "+clean(r.basis)+".");
+   });
+   out.push("These are preliminary engine calculations from entered values and available estimates, not verified profit or guaranteed proceeds. Monthly cash flow, one-time profit and BRRR cash recovery are different measures and must not be ranked as if equivalent.");
+  }else out.push("No calculated exit engine data was supplied. Exit scenarios remain unknown until the required inputs are entered.");
+  out.push("","6. EXIT STRATEGIES TO UNDERWRITE");
   STRATEGIES.forEach(([name,need])=>out.push(name+" — "+need));
   out.push("No exit is declared the winner until the property-specific inputs and costs are sufficient for a fair comparison.");
-  out.push("","6. SELLER, BUYER AND TRANSACTION STATUS");
+  out.push("","7. SELLER, BUYER AND TRANSACTION STATUS");
   const s=ctx.seller||null;
   out.push("Seller record: "+(s?"Linked seller record exists; statements and contact details require verification.":"No linked seller record found."));
   if(s){out.push(field("Seller name",s.name),field("Seller asking price",s.price),field("Seller financing statement",s.finance),field("Seller notes",s.notes), "Contact permission: "+(s.permission?"Recorded as "+clean(s.permission):"Not established; do not contact until confirmed."));}
@@ -69,7 +80,7 @@
   out.push("Buyer offers recorded: "+offers.length+".");
   if(offers.length){offers.forEach((o,i)=>out.push((i+1)+". "+clean(o.buyer||"Buyer not named")+" — "+(present(o.price)?money(o.price):"price unknown")+"; status "+clean(o.status||"not set")+"; terms "+clean(o.terms||"not recorded")));out.push("Recorded offers are not treated as accepted or funded. No buyer commitment is assumed from a draft or unaccepted offer.");}
   else out.push("No buyer offers are recorded. No buyer commitment is assumed.");
-  out.push("","7. DUE DILIGENCE AND RISKS");
+  out.push("","8. DUE DILIGENCE AND RISKS");
   const risks=[];
   if(!present(d.address))risks.push("Property address and parcel identity missing.");
   if(!present(d.ownerVerifiedArv??d.verifiedArv))risks.push("Owner-verified ARV not present; do not treat a third-party estimate as verified value.");
@@ -80,7 +91,7 @@
   risks.push("Title, liens, taxes, permits, zoning, occupancy, condition, insurance and legal authority require source-document and professional review.");
   if(String(d.strategy||"").toLowerCase().includes("subject"))risks.push("Subject-to requires due-on-sale, servicer, existing-loan, escrow, insurance and legal review. Seller remains liable on the original loan unless formally released.");
   risks.forEach((x,i)=>out.push((i+1)+". "+x));
-  out.push("","8. NEXT ACTION PLAN");
+  out.push("","9. NEXT ACTION PLAN");
   const tasks=[];
   if(!present(d.address))tasks.push("Enter the full property address and confirm parcel identity.");
   if(!present(d.asking))tasks.push("Obtain the seller's written asking price and proposed terms.");
@@ -92,7 +103,7 @@
   tasks.push("Run every feasible exit with a complete cash-to-close and backend funding stack; remove double counting.");
   tasks.push("Owner reviews and approves any offer, contact, contract or transaction step.");
   tasks.forEach((x,i)=>out.push((i+1)+". "+x));
-  out.push("","9. OWNER DECISIONS");
+  out.push("","10. OWNER DECISIONS");
   out.push("Confirm target purchase price and maximum cash exposure; select which financing structures may be explored; choose which exit(s) to model; approve any seller/buyer contact; and decide whether the record is complete enough to proceed to professional diligence.");
   out.push("","DATA QUALITY");
   out.push("Known entered fields: "+known.length+". Missing fields in the standard property profile: "+missing.length+". Blank values were not invented or treated as verified zeros.");
