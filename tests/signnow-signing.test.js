@@ -30,3 +30,8 @@ test('one signer invite preview, pending and fulfilled status, encrypted deal PD
  const review=await call('GET','/api/esign/packets/preview123/preview');assert.equal(review.body.recipients.length,1);assert.equal(review.body.recipients[0].email,'1wb1965197116@gmail.com');assert.equal(review.body.sendingEnabled,false);assert.equal((await call('POST','/api/esign/packets/preview123/send',{confirm:true})).status,503);
  delete process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN;
 });
+test('single signer creation and unapproved recipient preview stay gated',async()=>{
+ process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN='mock';const pdf=await PDFDocument.create();pdf.addPage([612,792]);const result=await call('POST','/api/esign/create',{name:'Test',pdf:Buffer.from(await pdf.save()).toString('base64'),signers:[{name:'William',email:'1wb1965197116@gmail.com',page:1,x:10,y:10,width:150,height:30}]});assert.equal(result.status,201);assert.equal(result.body.packet.status,'draft');assert.equal(result.body.packet.signers.length,1);assert.equal((await call('GET','/api/esign/packets/new123/preview')).status,200);
+ put('one','user_setting','signnow_packet_wrong123',{eid:'wrong123',status:'draft',signers:[{email:'someone@example.org'}]});assert.equal((await call('GET','/api/esign/packets/wrong123/preview')).status,403);
+ put('one','user_setting','signnow_packet_partial123',{eid:'partial123',status:'fields_pending',signers:[{email:'1wb1965197116@gmail.com'}]});assert.equal((await call('GET','/api/esign/packets/partial123/status')).status,409);delete process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN;
+});
