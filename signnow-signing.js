@@ -11,7 +11,7 @@ module.exports=function make({json,send,readBody,originOkay,currentSession,tx,se
  async function save(u,p){return tx(async c=>{await setUser(c,u.id);const e=encryptWorkspace(p);await c.query("INSERT INTO workspace_records(user_id,record_type,client_record_id,schema_version,encryption_key_version,nonce,auth_tag,ciphertext,safe_metadata) VALUES($1,'user_setting',$2,1,1,$3,$4,$5,'{}'::jsonb) ON CONFLICT(user_id,record_type,client_record_id) DO UPDATE SET nonce=EXCLUDED.nonce,auth_tag=EXCLUDED.auth_tag,ciphertext=EXCLUDED.ciphertext,updated_at=now()",[u.id,prefix+p.eid,e.nonce,e.authTag,e.ciphertext])})}
  async function api(path,opt={}){
   const operation=path==='/document'?'upload':path==='/user'?'get_user':path==='/user/folder'?'list_folders':path.startsWith('/folder/')?'list_documents':path.endsWith('/download')?'download':opt.method==='PUT'?'add_fields':'get_document';
-  let r;try{r=await fetch('https://api-eval.signnow.com'+path,{...opt,headers:{...opt.headers,Authorization:'Bearer '+process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN}})}catch{console.error(JSON.stringify({provider:'SignNow sandbox',operation,status:null,error:'network_failure_or_timeout'}));throw Error('SignNow sandbox network failure.')}
+  let r;try{r=await fetch('https://api-eval.signnow.com'+path,{...opt,headers:{...opt.headers,Authorization:'Bearer '+String(process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN||'').trim()}})}catch{console.error(JSON.stringify({provider:'SignNow sandbox',operation,status:null,error:'network_failure_or_timeout'}));throw Error('SignNow sandbox network failure.')}
   let docId=null,reason=null;
   if(operation==='upload'&&r.ok){try{const d=await r.clone().json();if(typeof d.id==='string'&&/^[A-Za-z0-9-]{1,128}$/.test(d.id))docId=d.id;else reason='malformed_response'}catch{reason='malformed_response'}}
   let providerError=null; if(!r.ok){try{const data=await r.clone().json();if(data.error==='invalid_token'&&data.code===1537)providerError='invalid_token (1537)'}catch{}}
@@ -26,6 +26,14 @@ module.exports=function make({json,send,readBody,originOkay,currentSession,tx,se
  if(req.method==='POST'&&!originOkay(req))return json(res,403,{error:'Request origin check failed.'});
  if(req.method==='GET'&&url==='/api/esign/mode')return json(res,200,{mode:'test',provider:'SignNow sandbox',configured:!!process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN});
  try{
+ if(req.method==='GET'&&url==='/api/esign/auth-host-diagnostic'){
+  if(String(u.email||'').toLowerCase()!=='bnsdealmachine6571@gmail.com')return json(res,403,{error:'Owner only.'});
+  const raw=String(process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN||''), token=raw.trim();
+  if(!token)return json(res,503,{error:'Sandbox token is not configured.'});
+  async function probe(host){try{const response=await fetch(host+'/user',{headers:{Authorization:'Bearer '+token}});let code=null;if(!response.ok){try{const body=await response.json();if(Number.isSafeInteger(body.code)&&body.code>=0)code=body.code}catch{}}return {status:response.status,providerCode:code}}catch{return {status:null,providerCode:null}}}
+  const sandbox=await probe('https://api-eval.signnow.com');const production=await probe('https://api.signnow.com');
+  return json(res,200,{trimChangedLength:raw.length!==token.length,sandbox,production});
+ }
  if(req.method==='GET'&&url==='/api/esign/sandbox-auth-check'){
   if(String(u.email||'').toLowerCase()!=='bnsdealmachine6571@gmail.com')return json(res,403,{error:'Owner only.'});
   if(!process.env.SIGNNOW_SANDBOX_ACCESS_TOKEN)return json(res,503,{error:'Sandbox token is not configured.'});
