@@ -96,4 +96,8 @@ test('down payment breakdown treats seller carryback as debt',()=>{
  assert.match(html,/Purchase price/);
  assert.match(html,/seller-financed portion/);
  assert.match(html,/additional debt/);
+ assert.match(html,/first-lien loan would be/);
+ assert.match(html,/total debt of/);
+ assert.match(html,/Buyer cash down is only/);
+ assert.match(html,/written lender approval/);
 });
