@@ -7,7 +7,7 @@ test('satellite default, confirmed match pin, failed lookup and switch',async()=
  let response=[{lat:'40',lon:'-74',display_name:'Address match'}];
  const context={window:{L},L,document:{getElementById:id=>id==='propertyMapStatus'?status:id==='propertyMapMatches'?matches:{scrollIntoView(){}},createElement:()=>({addEventListener(event,fn){this.click=fn},append(){}}),createTextNode:text=>({textContent:text})},fetch:async()=>({ok:true,json:async()=>response}),Number,decodeURIComponent,encodeURIComponent,URL};vm.runInNewContext(fs.readFileSync('property-map.js','utf8'),context);
  await context.window.showPropertyOnMap('https://waze.com/ul?q=10%20Alba%20Lane&navigate=yes');assert.match(layers.Satellite.url,/World_Imagery/);assert.match(layers.Streets.url,/openstreetmap/);assert.equal(markers,0);assert.equal(matches.children.length,1);matches.children[0].click();assert.equal(markers,1);assert.equal(selected[0],40);assert.equal(selected[1],-74);
- response=[];await context.window.showPropertyOnMap('https://waze.com/ul?q=unknown&navigate=yes');assert.match(status.textContent,/No match found/);assert.equal(matches.children.length,0);await context.window.showPropertyOnMap('');assert.match(status.textContent,/No complete street address/);
+ response=[];await context.window.showPropertyOnMap('https://waze.com/ul?q=10%20Missing%20Lane&navigate=yes');assert.match(status.textContent,/No match found/);assert.equal(matches.children.length,0);await context.window.showPropertyOnMap('');assert.match(status.textContent,/No complete street address/);
 });
 
 test('Street view link uses only the user-confirmed coordinate match',async()=>{
