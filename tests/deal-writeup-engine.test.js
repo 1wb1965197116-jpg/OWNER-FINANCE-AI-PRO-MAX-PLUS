@@ -1,0 +1,33 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+global.window=global;
+require('../deal-writeup-engine');
+
+test('writes a useful deal report from partial information instead of returning blank',()=>{
+ const text=OwnerFinanceDealWriteup.build({address:'12 Main St, Jackson, NJ',asking:'200000',repairs:'40000',rent:'2500',strategy:'Fix and flip'});
+ assert.ok(text.length>1200);
+ assert.match(text,/12 Main St/);
+ assert.match(text,/Purchase price entered: \$200,000/);
+ assert.match(text,/ARV: Unknown/);
+ assert.match(text,/Gross resale spread: Not calculated/);
+ assert.match(text,/Subject-to/);
+ assert.match(text,/NEXT ACTION PLAN/);
+ assert.match(text,/Blank values were not invented/);
+});
+
+test('keeps missing buyer, seller and funding information explicit',()=>{
+ const text=OwnerFinanceDealWriteup.build({address:'Unknown address'});
+ assert.match(text,/No linked seller record found/);
+ assert.match(text,/No buyer offers are recorded/);
+ assert.match(text,/No documented backend funding amounts are saved/);
+ assert.match(text,/Owner-verified ARV not present/);
+});
+
+test('uses linked seller record and recorded offers without inventing commitments',()=>{
+ const text=OwnerFinanceDealWriteup.build({address:'1 Test Rd',asking:100000},{seller:{name:'Seller A',permission:'not yet confirmed',price:100000,finance:'seller carryback'},offers:[{buyer:'Buyer B',price:110000,status:'draft'}]});
+ assert.match(text,/Seller A/);
+ assert.match(text,/Contact permission: Recorded as not yet confirmed/);
+ assert.match(text,/Buyer B/);
+ assert.match(text,/No buyer commitment is assumed/);
+});
