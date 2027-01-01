@@ -46,3 +46,12 @@ test('portfolio ranking identifies each property and separates estimate types',(
  assert.match(html,/Top monthly estimates/);
  assert.match(html,/Top one-time \/ proceeds estimates/);
 });
+
+test('two-payday guide explains separate payments and avoids double counting',()=>{
+ const html=OwnerFinancePropertyExitScenarios.twoPaydayRender({price:120000,monthly_rent:1600});
+ assert.match(html,/Two-payday opportunities/);
+ assert.match(html,/Double closing/);
+ assert.match(html,/Owner financing/);
+ assert.match(html,/Never count the same dollars twice/);
+ assert.match(html,/estimated value missing/);
+});
