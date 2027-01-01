@@ -85,7 +85,7 @@ async function provisionDatabase(req,res){
  }catch(e){appUrl="";console.error("Database provisioning failed:",String(e.message||"unknown error").slice(0,240));return json(res,500,{error:"Database provisioning did not finish or verify. No connection string was issued. Check the database migration and Render logs, then retry."})}
  finally{await admin.end().catch(()=>{})}
 }
-const attempts=new Map();
+const attempts=new Map();\nconst propertyGeocodeAttempts=new Map();\nfunction propertyGeocodeAllowed(req){const key=req.socket.remoteAddress||"unknown",now=Date.now(),old=(propertyGeocodeAttempts.get(key)||[]).filter(t=>now-t<60*60*1000);if(old.length>=120){propertyGeocodeAttempts.set(key,old);return false}old.push(now);propertyGeocodeAttempts.set(key,old);if(propertyGeocodeAttempts.size>5000)propertyGeocodeAttempts.clear();return true}
 function send(res,status,body,type="application/json; charset=utf-8",extra={}){res.writeHead(status,{...extra,"Content-Type":type,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"strict-origin-when-cross-origin","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://nominatim.openstreetmap.org; img-src 'self' data: https: http:; base-uri 'self'; form-action 'self'"});res.end(body)}
 function json(res,status,obj,extra={}){return send(res,status,JSON.stringify(obj),"application/json; charset=utf-8",extra)}
 function readBody(req,maxBytes=20000){return new Promise((resolve,reject)=>{let s="";req.on("data",c=>{s+=c;if(s.length>maxBytes){reject(new Error("Request too large"));req.destroy()}});req.on("end",()=>{try{resolve(JSON.parse(s||"{}"))}catch{reject(new Error("Invalid JSON"))}});req.on("error",reject)})}
@@ -714,6 +714,13 @@ const server=http.createServer(async(req,res)=>{
  if(url==="/api/admin/provision-database")return provisionDatabase(req,res);
  if(url==="/api/integrations/call-records")return handleCallWebhook(req,res);
  if(url==="/api/integrations/ispeedtolead")return handleISpeedWebhook(req,res);
+ if(req.method==="POST"&&url==="/api/property/geocode"){
+  if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
+  if(!propertyGeocodeAllowed(req))return json(res,429,{error:"Property map geocoding limit reached for this hour. Try again later."});
+  let body;try{body=await readBody(req,2000)}catch{return json(res,400,{error:"Invalid address."})}
+  const address=String(body.address||"").trim();if(!address||address.length>300)return json(res,400,{error:"A complete property address is required."});
+  try{const point=await require("./foreclosure-geocode").geocode(address);if(!point||!String(point.precision||"").startsWith("geocoded address"))return json(res,200,{point:null,reason:"No exact street-address match was returned. City-center fallbacks are not pinned as property locations."});return json(res,200,{point})}catch{return json(res,502,{error:"Address lookup failed. No property pin was placed."})}
+ }
  if(req.method==="POST"&&url==="/api/property-dashboard/foreclosure-geocode"){
   if(!originOkay(req))return json(res,403,{error:"Request origin check failed."});
   let user;try{user=await currentSession(req)}catch{return json(res,503,{error:"Account service unavailable."})}if(!user)return json(res,401,{error:"Sign in to map results."});
