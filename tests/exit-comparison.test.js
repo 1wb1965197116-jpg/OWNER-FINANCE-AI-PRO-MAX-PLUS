@@ -5,7 +5,7 @@ test('auto candidates favor quickest positive cash over larger slower profit',()
 test('auto will not select when profit or timing is unknown',()=>{assert.deepEqual(e.autoCandidates({flip:{profit:'30000'},wholesale:{days:'2'}}),[])});
 
 test('hold and rent-to-own scenarios use entered rent before a RentCast estimate',()=>{
- const rows=e.derive({asking:200000,down:40000,rate:6,expenses:500,rent:2500,rentcast:{rent:{rent:1800}},rentToOwnSale:300000,rentToOwnMonths:12});
+ const rows=e.derive({asking:200000,repairs:0,closing:0,down:40000,rate:6,expenses:500,rent:2500,rentcast:{rent:{rent:1800}},rentToOwnSale:300000,rentToOwnMonths:12});
  const hold=rows.find(x=>x.id==='hold');
  const rto=rows.find(x=>x.id==='rent_to_own');
  assert.equal(hold.profit,1200);
